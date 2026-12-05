@@ -1,11 +1,15 @@
 package com.dileekey.app
 
+import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
+import android.media.AudioManager
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -24,38 +28,38 @@ class SinhalaImeService : InputMethodService() {
     private lateinit var rootLayout: LinearLayout
     private lateinit var previewText: TextView
     private lateinit var modeBadge: Button
+    private lateinit var settingsBtn: Button
     private lateinit var keysContainer: LinearLayout
+
+    private val numberRow = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
 
     private val qwertyRows = listOf(
         listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
         listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
         listOf("SHIFT", "z", "x", "c", "v", "b", "n", "m", "DEL"),
-        listOf("?123", "LANG", "SPACE", ".", "ENTER")
+        listOf("?123", "LANG", ",", "SPACE", ".", "ENTER")
     )
 
     private val symbolRows = listOf(
         listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
         listOf("@", "#", "\$", "_", "&", "-", "+", "(", ")", "/"),
-        listOf("!", "\"", "'", ":", ";", "?", ",", "*", "DEL"),
-        listOf("ABC", "LANG", "SPACE", ".", "ENTER")
+        listOf("!", "\"", "'", ":", ";", "?", "*", "=", "DEL"),
+        listOf("ABC", "LANG", ",", "SPACE", ".", "ENTER")
     )
 
     override fun onCreateInputView(): View {
         rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0B1120"))
-            setPadding(dp(4), dp(6), dp(4), dp(8))
+            setPadding(dp(4), dp(6), dp(4), dp(22))
         }
 
-        // Top Suggestion / Singlish Preview Bar
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(2), dp(8), dp(6))
+            setPadding(dp(8), dp(2), dp(6), dp(6))
         }
 
         previewText = TextView(this).apply {
-            setTextColor(Color.parseColor("#38BDF8"))
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             text = "සිංග්ලිශ් (Singlish Ready)"
@@ -66,16 +70,32 @@ class SinhalaImeService : InputMethodService() {
             text = "සිංහල"
             textSize = 12f
             isAllCaps = false
-            setTextColor(Color.parseColor("#0B1120"))
-            background = pillDrawable("#10B981")
             setPadding(dp(12), dp(4), dp(12), dp(4))
             minHeight = 0
             minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(34)
+            ).apply { setMargins(0, 0, dp(6), 0) }
             setOnClickListener { toggleLanguage() }
+        }
+
+        settingsBtn = Button(this).apply {
+            text = "⚙"
+            textSize = 17f
+            isAllCaps = false
+            setPadding(0, 0, 0, 0)
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(34))
+            setOnClickListener { openSettings() }
         }
 
         topBar.addView(previewText)
         topBar.addView(modeBadge)
+        topBar.addView(settingsBtn)
         rootLayout.addView(topBar)
 
         keysContainer = LinearLayout(this).apply {
@@ -85,6 +105,12 @@ class SinhalaImeService : InputMethodService() {
 
         renderKeys()
         return rootLayout
+    }
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        renderKeys()
+        updatePreview()
     }
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
@@ -99,6 +125,13 @@ class SinhalaImeService : InputMethodService() {
         updatePreview()
     }
 
+    private fun openSettings() {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
+    }
+
     private fun toggleLanguage() {
         commitBuffer()
         mode = if (mode == KeyboardMode.SINHALA) KeyboardMode.ENGLISH else KeyboardMode.SINHALA
@@ -111,8 +144,28 @@ class SinhalaImeService : InputMethodService() {
         if (!::keysContainer.isInitialized) return
         keysContainer.removeAllViews()
 
-        val rows = if (mode == KeyboardMode.SYMBOLS) symbolRows else qwertyRows
-        for (row in rows) {
+        val theme = KeyboardPrefs.themes[KeyboardPrefs.getThemeIndex(this)]
+        val keyHeightDp = KeyboardPrefs.getKeyHeightDp(this)
+        val fontSizeSp = KeyboardPrefs.getFontSizeSp(this)
+        val showNumberRow = KeyboardPrefs.getShowNumberRow(this)
+
+        rootLayout.setBackgroundColor(Color.parseColor(theme.bgHex))
+        previewText.setTextColor(Color.parseColor(theme.accentHex))
+        modeBadge.setTextColor(Color.parseColor("#0B1120"))
+        modeBadge.background = pillDrawable(theme.accentHex)
+        settingsBtn.setTextColor(Color.parseColor(theme.textHex))
+        settingsBtn.background = pillDrawable(theme.specialKeyHex)
+
+        val rows = mutableListOf<List<String>>()
+        if (mode != KeyboardMode.SYMBOLS && showNumberRow) {
+            rows.add(numberRow)
+        }
+        rows.addAll(if (mode == KeyboardMode.SYMBOLS) symbolRows else qwertyRows)
+
+        val numRowHeightDp = (keyHeightDp - 10).coerceAtLeast(36)
+
+        for ((rowIdx, row) in rows.withIndex()) {
+            val isNumRow = (mode != KeyboardMode.SYMBOLS && showNumberRow && rowIdx == 0)
             val rowLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
@@ -124,8 +177,8 @@ class SinhalaImeService : InputMethodService() {
 
             for (key in row) {
                 val weight = when (key) {
-                    "SPACE" -> 4.2f
-                    "SHIFT", "DEL", "?123", "ABC", "LANG", "ENTER" -> 1.5f
+                    "SPACE" -> 3.8f
+                    "SHIFT", "DEL", "?123", "ABC", "LANG", "ENTER" -> 1.4f
                     else -> 1f
                 }
 
@@ -133,31 +186,43 @@ class SinhalaImeService : InputMethodService() {
                     "SHIFT" -> if (isShift) "⬆" else "⇧"
                     "DEL" -> "⌫"
                     "LANG" -> if (mode == KeyboardMode.SINHALA) "EN" else "සිං"
-                    "SPACE" -> if (mode == KeyboardMode.SINHALA) "සිංහල (Space)" else "English (Space)"
+                    "SPACE" -> if (mode == KeyboardMode.SINHALA) "සිංහල" else "English"
                     "ENTER" -> "↵"
                     else -> if (isShift && mode != KeyboardMode.SYMBOLS) key.uppercase() else key
                 }
 
                 val isSpecial = key in setOf("SHIFT", "DEL", "?123", "ABC", "LANG", "ENTER")
-                val bgColor = when (key) {
-                    "ENTER" -> "#0284C7"
-                    "LANG" -> "#0F766E"
-                    else -> if (isSpecial) "#1E293B" else "#283548"
+                val bgHex = when (key) {
+                    "ENTER" -> theme.accentHex
+                    else -> if (isSpecial) theme.specialKeyHex else theme.keyHex
                 }
+                val textColor = if (key == "ENTER") Color.parseColor("#0B1120") else Color.parseColor(theme.textHex)
 
                 val btn = Button(this).apply {
                     text = label
                     isAllCaps = false
-                    setTextColor(Color.WHITE)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (key == "SPACE") 13f else 16f)
-                    background = pillDrawable(bgColor)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(textColor)
+                    val size = when {
+                        key == "SPACE" -> (fontSizeSp - 3f).coerceAtLeast(13f)
+                        isNumRow -> (fontSizeSp - 2f).coerceAtLeast(14f)
+                        else -> fontSizeSp
+                    }
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+                    background = pillDrawable(bgHex)
                     setPadding(0, 0, 0, 0)
                     minWidth = 0
                     minimumWidth = 0
-                    layoutParams = LinearLayout.LayoutParams(0, dp(46), weight).apply {
+                    minHeight = 0
+                    minimumHeight = 0
+                    val h = if (isNumRow) dp(numRowHeightDp) else dp(keyHeightDp)
+                    layoutParams = LinearLayout.LayoutParams(0, h, weight).apply {
                         setMargins(dp(2), 0, dp(2), 0)
                     }
-                    setOnClickListener { handleKeyPress(key) }
+                    setOnClickListener {
+                        feedback(it)
+                        handleKeyPress(key)
+                    }
                 }
                 rowLayout.addView(btn)
             }
@@ -170,6 +235,16 @@ class SinhalaImeService : InputMethodService() {
                 KeyboardMode.ENGLISH -> "English"
                 KeyboardMode.SYMBOLS -> "123"
             }
+        }
+    }
+
+    private fun feedback(view: View) {
+        if (KeyboardPrefs.getVibrate(this)) {
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+        if (KeyboardPrefs.getSound(this)) {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            am.playSoundEffect(AudioManager.FX_KEY_CLICK, 0.6f)
         }
     }
 
