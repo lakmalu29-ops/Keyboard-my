@@ -12,8 +12,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -29,9 +31,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.io.FileOutputStream
@@ -80,6 +89,8 @@ fun SetupAndSettingsScreen() {
     var vibrate by remember { mutableStateOf(KeyboardPrefs.getVibrate(context)) }
     var sound by remember { mutableStateOf(KeyboardPrefs.getSound(context)) }
 
+    var pendingCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             runCatching {
@@ -87,17 +98,7 @@ fun SetupAndSettingsScreen() {
                 if (raw != null) {
                     val bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size)
                     if (bmp != null) {
-                        val maxDim = 1080
-                        val ratio = minOf(maxDim.toFloat() / bmp.width, maxDim.toFloat() / bmp.height, 1f)
-                        val scaled = if (ratio < 1f) {
-                            Bitmap.createScaledBitmap(bmp, (bmp.width * ratio).toInt(), (bmp.height * ratio).toInt(), true)
-                        } else bmp
-                        FileOutputStream(KeyboardPrefs.getBgImageFile(context)).use { out ->
-                            scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
-                        }
-                        KeyboardPrefs.notifyBgImageChanged(context)
-                        hasBgPhoto = true
-                        Toast.makeText(context, "Keyboard background updated!", Toast.LENGTH_SHORT).show()
+                        pendingCropBitmap = bmp
                     }
                 }
             }.onFailure {
@@ -127,7 +128,6 @@ fun SetupAndSettingsScreen() {
             fontSize = 13.sp
         )
 
-        // Setup Buttons
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -158,7 +158,6 @@ fun SetupAndSettingsScreen() {
             }
         }
 
-        // Customization Card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -190,7 +189,6 @@ fun SetupAndSettingsScreen() {
                 valueRange = 14f..22f
             )
 
-            // Gallery Background Photo
             Text("Background Photo (Gallery):", color = TextMain, fontSize = 13.sp)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -204,7 +202,7 @@ fun SetupAndSettingsScreen() {
                 ) {
                     Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Pick Photo", fontSize = 13.sp)
+                    Text("Pick & Crop Photo", fontSize = 13.sp)
                 }
                 if (hasBgPhoto) {
                     OutlinedButton(
@@ -219,7 +217,6 @@ fun SetupAndSettingsScreen() {
                 }
             }
 
-            // Theme Picker
             Text("Keyboard Theme:", color = TextMain, fontSize = 13.sp)
             Row(
                 modifier = Modifier
@@ -247,7 +244,6 @@ fun SetupAndSettingsScreen() {
                 }
             }
 
-            // Font Color Picker
             Text("Font Color (Letters):", color = TextMain, fontSize = 13.sp)
             Row(
                 modifier = Modifier
@@ -292,7 +288,6 @@ fun SetupAndSettingsScreen() {
             }
         }
 
-        // Test box
         OutlinedTextField(
             value = testText,
             onValueChange = { testText = it },
@@ -301,6 +296,135 @@ fun SetupAndSettingsScreen() {
             maxLines = 4
         )
     }
+
+    val cropBmp = pendingCropBitmap
+    if (cropBmp != null) {
+        CropPhotoDialog(
+            bitmap = cropBmp,
+            onDismiss = { pendingCropBitmap = null },
+            onConfirm = { cropped ->
+                runCatching {
+                    val maxW = 1080
+                    val finalBmp = if (cropped.width > maxW) {
+                        val ratio = maxW.toFloat() / cropped.width
+                        Bitmap.createScaledBitmap(cropped, maxW, (cropped.height * ratio).toInt().coerceAtLeast(1), true)
+                    } else cropped
+                    FileOutputStream(KeyboardPrefs.getBgImageFile(context)).use { out ->
+                        finalBmp.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                    }
+                    KeyboardPrefs.notifyBgImageChanged(context)
+                    hasBgPhoto = true
+                    Toast.makeText(context, "Photo cropped & applied!", Toast.LENGTH_SHORT).show()
+                }.onFailure {
+                    Toast.makeText(context, "Failed to save crop", Toast.LENGTH_SHORT).show()
+                }
+                pendingCropBitmap = null
+            }
+        )
+    }
+}
+
+@Composable
+fun CropPhotoDialog(
+    bitmap: Bitmap,
+    onDismiss: () -> Unit,
+    onConfirm: (Bitmap) -> Unit
+) {
+    var zoom by remember { mutableStateOf(1f) }
+    var offsetX by remember { mutableStateOf(0f) }
+    var offsetY by remember { mutableStateOf(0f) }
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
+
+    val imgBmp = remember(bitmap) { bitmap.asImageBitmap() }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Crop Keyboard Background", fontSize = 17.sp, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("ඇඟිල්ලෙන් drag කරලා zoom කරලා ඕන කොටස හදාගන්න:", fontSize = 12.sp, color = TextSub)
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 10f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.Black)
+                        .border(2.dp, AccentCyan, RoundedCornerShape(10.dp))
+                        .clipToBounds()
+                        .onSizeChanged { boxSize = it }
+                        .pointerInput(bitmap) {
+                            detectDragGestures { change, dragAmount ->
+                                change.consume()
+                                val bw = boxSize.width.toFloat().coerceAtLeast(1f)
+                                val bh = boxSize.height.toFloat().coerceAtLeast(1f)
+                                val baseScale = maxOf(bw / bitmap.width, bh / bitmap.height)
+                                val totalScale = baseScale * zoom
+                                val maxOx = ((bitmap.width * totalScale - bw) / 2f).coerceAtLeast(0f)
+                                val maxOy = ((bitmap.height * totalScale - bh) / 2f).coerceAtLeast(0f)
+                                offsetX = (offsetX + dragAmount.x).coerceIn(-maxOx, maxOx)
+                                offsetY = (offsetY + dragAmount.y).coerceIn(-maxOy, maxOy)
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        bitmap = imgBmp,
+                        contentDescription = "Crop preview",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer(
+                                scaleX = zoom,
+                                scaleY = zoom,
+                                translationX = offsetX,
+                                translationY = offsetY
+                            )
+                    )
+                }
+
+                Text("Zoom: ${String.format("%.1f", zoom)}x", fontSize = 12.sp, color = TextMain)
+                Slider(
+                    value = zoom,
+                    onValueChange = { newZoom ->
+                        zoom = newZoom
+                        val bw = boxSize.width.toFloat().coerceAtLeast(1f)
+                        val bh = boxSize.height.toFloat().coerceAtLeast(1f)
+                        val baseScale = maxOf(bw / bitmap.width, bh / bitmap.height)
+                        val totalScale = baseScale * zoom
+                        val maxOx = ((bitmap.width * totalScale - bw) / 2f).coerceAtLeast(0f)
+                        val maxOy = ((bitmap.height * totalScale - bh) / 2f).coerceAtLeast(0f)
+                        offsetX = offsetX.coerceIn(-maxOx, maxOx)
+                        offsetY = offsetY.coerceIn(-maxOy, maxOy)
+                    },
+                    valueRange = 1f..3f
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val bw = boxSize.width.toFloat().coerceAtLeast(1f)
+                val bh = boxSize.height.toFloat().coerceAtLeast(1f)
+                val baseScale = maxOf(bw / bitmap.width, bh / bitmap.height)
+                val totalScale = baseScale * zoom
+                val cropW = (bw / totalScale).roundToInt().coerceIn(1, bitmap.width)
+                val cropH = (bh / totalScale).roundToInt().coerceIn(1, bitmap.height)
+                val cropX = ((bitmap.width - cropW) / 2f - offsetX / totalScale)
+                    .roundToInt().coerceIn(0, bitmap.width - cropW)
+                val cropY = ((bitmap.height - cropH) / 2f - offsetY / totalScale)
+                    .roundToInt().coerceIn(0, bitmap.height - cropH)
+                val cropped = Bitmap.createBitmap(bitmap, cropX, cropY, cropW, cropH)
+                onConfirm(cropped)
+            }) {
+                Text("Save Crop")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable

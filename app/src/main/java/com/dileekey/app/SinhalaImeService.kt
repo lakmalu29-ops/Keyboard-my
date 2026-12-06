@@ -96,18 +96,19 @@ class SinhalaImeService : InputMethodService() {
 
         bgImageView = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
+            adjustViewBounds = false
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
+                0
             )
             visibility = View.GONE
         }
 
         bgDimView = View(this).apply {
-            setBackgroundColor(Color.parseColor("#66000000"))
+            setBackgroundColor(Color.parseColor("#55000000"))
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
+                0
             )
             visibility = View.GONE
         }
@@ -180,6 +181,20 @@ class SinhalaImeService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
         }
         rootLayout.addView(keysContainer)
+
+        rootLayout.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val h = (bottom - top).coerceAtLeast(0)
+            if (bgImageView.layoutParams.height != h) {
+                bgImageView.layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    h
+                )
+                bgDimView.layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    h
+                )
+            }
+        }
 
         rootFrame.addView(bgImageView)
         rootFrame.addView(bgDimView)
