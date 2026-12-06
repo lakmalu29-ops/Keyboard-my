@@ -93,7 +93,7 @@ val downloadDictionaries by tasks.registering {
                                     if (parts.size >= 2) {
                                         val w = parts[0]
                                         val f = parts[1].toIntOrNull() ?: 0
-                                        if ((verifiedMap.containsKey(w) || f >= 100) && isSinhalaWord(w)) {
+                                        if (verifiedMap.containsKey(w) && isSinhalaWord(w)) {
                                             verifiedMap[w] = maxOf(verifiedMap[w] ?: 0, f + 20)
                                         }
                                     }

@@ -44,31 +44,53 @@ object WordPredictor {
         "ඉඳියාව" to "ඉන්දියාව",
         "කොහොමධ" to "කොහොමද",
         "කොහොමඩ" to "කොහොමද",
+        "කොහොමඩ්" to "කොහොමද",
+        "කොහොම්ද්" to "කොහොමද",
         "හොදයි" to "හොඳයි",
         "හොඩයි" to "හොඳයි",
+        "හොදය්" to "හොඳයි",
+        "හොඩය්" to "හොඳයි",
         "හොදි" to "හොඳයි",
+        "හොඳඉ" to "හොඳයි",
         "හොද" to "හොඳ",
         "හොදට" to "හොඳට",
         "හොදම" to "හොඳම",
         "ස්තුතියි" to "ස්තූතියි",
+        "ස්තුතිය්" to "ස්තූතියි",
+        "ස්තූතිය්" to "ස්තූතියි",
         "ආයුබොවන්" to "ආයුබෝවන්",
+        "ආයුබොව්න්" to "ආයුබෝවන්",
         "ලස්සනඉ" to "ලස්සනයි",
+        "ලස්සනය්" to "ලස්සනයි",
         "ලස්සනි" to "ලස්සනයි",
+        "සුපිරිය්" to "සුපිරියි",
+        "සුපිරිඉ" to "සුපිරියි",
         "අමාරුඉ" to "අමාරුයි",
+        "අමාරුය්" to "අමාරුයි",
         "ලේසිඉ" to "ලේසියි",
+        "ලේසිය්" to "ලේසියි",
+        "විතරය්" to "විතරයි",
+        "විතරඉ" to "විතරයි",
         "සුබ" to "සුභ",
         "පුලුවන්" to "පුළුවන්",
         "පුලුවං" to "පුළුවන්",
+        "පුළුවං" to "පුළුවන්",
+        "පුලුව්න්" to "පුළුවන්",
         "පුලුවන්ද" to "පුළුවන්ද",
         "තියනවා" to "තියෙනවා",
         "තියනව" to "තියෙනවා",
         "තියෙනව" to "තියෙනවා",
+        "තියෙන්ව්" to "තියෙනවා",
+        "ටියනවා" to "තියෙනවා",
+        "ටියෙනවා" to "තියෙනවා",
         "කරනව" to "කරනවා",
         "වෙනව" to "වෙනවා",
         "ඉන්නව" to "ඉන්නවා",
         "යනව" to "යනවා",
         "එනව" to "එනවා",
         "දන්නව" to "දන්නවා",
+        "ඩන්නවා" to "දන්නවා",
+        "දන්න්ව්" to "දන්නවා",
         "බලනව" to "බලනවා",
         "ගන්නව" to "ගන්නවා",
         "දෙනව" to "දෙනවා",
@@ -77,34 +99,68 @@ object WordPredictor {
         "දාල" to "දාලා",
         "හදල" to "හදලා",
         "ගිහිල්ල" to "ගිහිල්ලා",
+        "ඉස්සෙල්ල" to "ඉස්සෙල්ලා",
         "ලංකාවෙ" to "ලංකාවේ",
         "දන්නෙ" to "දන්නේ",
         "කරන්නෙ" to "කරන්නේ",
         "වෙන්නෙ" to "වෙන්නේ",
         "තියෙන්නෙ" to "තියෙන්නේ",
+        "පස්සෙ" to "පස්සේ",
+        "හැමොම" to "හැමෝම",
+        "ඔක්කොම්" to "ඔක්කොම",
         "ඔනෙ" to "ඕනේ",
         "ඔන" to "ඕනේ",
         "ඕනෙ" to "ඕනේ",
         "මචන්" to "මචං",
+        "මච්න්" to "මචං",
         "එල" to "එළ",
         "නැද්ධ" to "නැද්ද",
         "නැද්ඩ" to "නැද්ද",
+        "නැඩ්ඩ" to "නැද්ද",
         "මොකක්ධ" to "මොකක්ද",
         "මොකක්ඩ" to "මොකක්ද",
+        "මොකඩ්ඩ" to "මොකක්ද",
         "මොකඩ" to "මොකද",
+        "මොක්ඩ්" to "මොකද",
         "කවුඩ" to "කවුද",
+        "කව්ඩ්" to "කවුද",
         "කොහෙඩ" to "කොහෙද",
+        "කොහෙධ" to "කොහෙද",
+        "කවදාඩ" to "කවදාද",
+        "කවදද" to "කවදාද",
+        "කීයඩ" to "කීයද",
         "ඇත්තඩ" to "ඇත්තද",
+        "ගෙඩර" to "ගෙදර",
+        "ගෙඩ්‍ර්" to "ගෙදර",
+        "ගෙද්‍ර්" to "ගෙදර",
         "සමාවෙන්ඩ" to "සමාවෙන්න",
+        "සමාවෙන්න්" to "සමාවෙන්න",
         "කරන්ඩ" to "කරන්න",
+        "කරන්න්" to "කරන්න",
         "යන්ඩ" to "යන්න",
+        "යන්න්" to "යන්න",
         "එන්ඩ" to "එන්න",
+        "එන්න්" to "එන්න",
         "ගන්ඩ" to "ගන්න",
+        "ගන්න්" to "ගන්න",
         "බලන්ඩ" to "බලන්න",
+        "බලන්න්" to "බලන්න",
         "දෙන්ඩ" to "දෙන්න",
+        "දෙන්න්" to "දෙන්න",
         "කියන්ඩ" to "කියන්න",
+        "කියන්න්" to "කියන්න",
         "අහන්ඩ" to "අහන්න",
+        "අහන්න්" to "අහන්න",
         "ඉන්ඩ" to "ඉන්න",
+        "ඉන්න්" to "ඉන්න",
+        "හදන්ඩ" to "හදන්න",
+        "හදන්න්" to "හදන්න",
+        "හඩන්න" to "හදන්න",
+        "වැඩ්ක්" to "වැඩක්",
+        "ගොඩ්ක්" to "ගොඩක්",
+        "ටික්ක්" to "ටිකක්",
+        "මුකුට්" to "මුකුත්",
+        "ඩැන්ම" to "දැන්ම",
         "තේරුනා" to "තේරුණා",
         "තේරුන" to "තේරුණා",
         "තිබුනා" to "තිබුණා",
@@ -118,7 +174,10 @@ object WordPredictor {
         "සුඳර" to "සුන්දර",
         "කරුනාකර" to "කරුණාකර",
         "එහෙනන්" to "එහෙනම්",
+        "එහෙන්ම්" to "එහෙනම්",
         "නැත්තන්" to "නැත්නම්",
+        "නැත්තම්" to "නැත්නම්",
+        "අනිවාර්යෙන්" to "අනිවාර්යයෙන්",
         "ශ්‍රි" to "ශ්‍රී",
         "විශේස" to "විශේෂ"
     )
@@ -477,28 +536,50 @@ object WordPredictor {
         val w = word.trim()
         if (w.length < 2) return w
 
+        // 1. Explicit everyday typo table
         typoCorrections[w]?.let { return it }
+
+        // 2. Trailing Singlish shorthand fixes (e.g. හොඩය් -> හොඳයි, කරන්න් -> කරන්න)
+        val normalizedCandidates = mutableListOf(w)
+        if (w.endsWith("ය\u0DCA")) {
+            normalizedCandidates.add(w.dropLast(1) + "\u0DD2")
+        }
+        if (w.endsWith("\u0DCA") && w.length >= 3) {
+            normalizedCandidates.add(w.dropLast(1))
+        }
+        for (candW in normalizedCandidates) {
+            typoCorrections[candW]?.let { return it }
+        }
 
         val freq = loadFreq(context)
         if ((freq[w] ?: 0) >= 2) return w
-
         if (siDict.containsKey(w) || fallbackSinhalaWords.contains(w)) return w
+
+        for (candW in normalizedCandidates) {
+            if (candW != w && (siDict.containsKey(candW) || fallbackSinhalaWords.contains(candW))) {
+                return candW
+            }
+        }
 
         if (w.length < 3) return w
 
-        val pk = phoneticKey(w)
-        val phoneticCands = siPhoneticIndex[pk]
-        if (!phoneticCands.isNullOrEmpty()) {
-            val best = pickBestCandidate(phoneticCands, freq)
-            return best
+        // 3. Phonetic match in O(1) against verified Sinhala words
+        for (candW in normalizedCandidates) {
+            val pk = phoneticKey(candW)
+            val phoneticCands = siPhoneticIndex[pk]
+            if (!phoneticCands.isNullOrEmpty()) {
+                return pickBestCandidate(phoneticCands, freq)
+            }
         }
 
         if (w.length < 4) return w
 
+        val pk = phoneticKey(w)
         val firstPhon = phoneticChar(w[0])
         var bestMatch: String? = null
         var bestScore = -1
 
+        // 4. User's own frequently typed words (dist == 1)
         for ((cand, count) in freq) {
             if (count < 2 || !containsSinhala(cand)) continue
             if (kotlin.math.abs(cand.length - w.length) > 1) continue
@@ -513,30 +594,33 @@ object WordPredictor {
         }
         if (bestMatch != null) return bestMatch
 
+        // 5. Phonetic-key distance == 1 against top 15,000 verified words (catches missing/extra vowel or halant)
         val topPool = if (siTopList.isNotEmpty()) siTopList else fallbackSinhalaWords
-        for (cand in topPool) {
+        for (cand in topPool.take(15_000)) {
             val cFreq = siDict[cand] ?: 100
-            if (cFreq < 100) continue
-            if (kotlin.math.abs(cand.length - w.length) > 1) continue
+            if (cFreq < 30) continue
+            val cPk = phoneticKey(cand)
+            if (kotlin.math.abs(cPk.length - pk.length) > 1) continue
             if (phoneticChar(cand[0]) != firstPhon) continue
-            if (damerauLevenshtein(w, cand) == 1) {
+            if (damerauLevenshtein(pk, cPk) == 1) {
                 if (cFreq > bestScore) {
                     bestScore = cFreq
                     bestMatch = cand
                 }
             }
         }
-
         if (bestMatch != null) return bestMatch
 
-        // 4. Phonetic-key distance == 1 against top 10,000 high-frequency words
-        for (cand in topPool.take(10_000)) {
+        // 6. Phonetic-key distance == 2 (excluding halant) against top 3,000 most common words
+        // (catches Singlish dropped vowels like කොහොම්ද් -> කොහොමද, පුලුව්න් -> පුළුවන්)
+        val pkNoHal = pk.replace("\u0DCA", "")
+        for (cand in topPool.take(3_000)) {
             val cFreq = siDict[cand] ?: 100
-            if (cFreq < 150) continue
-            val cPk = phoneticKey(cand)
-            if (kotlin.math.abs(cPk.length - pk.length) > 1) continue
+            if (cFreq < 100) continue
+            val cPkNoHal = phoneticKey(cand).replace("\u0DCA", "")
+            if (kotlin.math.abs(cPkNoHal.length - pkNoHal.length) > 2) continue
             if (phoneticChar(cand[0]) != firstPhon) continue
-            if (damerauLevenshtein(pk, cPk) == 1) {
+            if (damerauLevenshtein(pkNoHal, cPkNoHal) <= 1) {
                 if (cFreq > bestScore) {
                     bestScore = cFreq
                     bestMatch = cand
