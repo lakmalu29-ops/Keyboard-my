@@ -142,7 +142,7 @@ class SinhalaImeService : InputMethodService() {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT
             )
-            setPadding(dp(4), dp(6), dp(4), dp(36))
+            setPadding(dp(6), dp(6), dp(6), dp(36))
             setOnApplyWindowInsetsListener { v, insets ->
                 val navBottom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     insets.getInsets(WindowInsets.Type.navigationBars()).bottom
@@ -150,7 +150,7 @@ class SinhalaImeService : InputMethodService() {
                     @Suppress("DEPRECATION")
                     insets.systemWindowInsetBottom
                 }
-                v.setPadding(dp(4), dp(6), dp(4), maxOf(navBottom, dp(28)))
+                v.setPadding(dp(6), dp(6), dp(6), maxOf(navBottom, dp(28)))
                 insets
             }
         }
@@ -347,13 +347,21 @@ class SinhalaImeService : InputMethodService() {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { setMargins(0, dp(3), 0, dp(3)) }
+                ).apply { setMargins(0, dp(5), 0, dp(5)) }
+            }
+
+            val isHomeRow = (row.size == 9 && row[0] == "a")
+            if (isHomeRow) {
+                rowLayout.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, dp(1), 0.45f)
+                })
             }
 
             for (key in row) {
                 val weight = when (key) {
-                    "SPACE" -> 3.8f
-                    "SHIFT", "DEL", "?123", "ABC", "LANG", "ENTER" -> 1.4f
+                    "SPACE" -> 3.4f
+                    "SHIFT", "DEL", "?123", "ABC", "LANG" -> 1.35f
+                    "ENTER" -> 1.25f
                     else -> 1f
                 }
 
@@ -389,7 +397,7 @@ class SinhalaImeService : InputMethodService() {
                         else -> fontSizeSp
                     }
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
-                    background = pillDrawable(keyBgInt)
+                    background = pillDrawable(keyBgInt, if (key == "ENTER") 24 else 10)
                     setPadding(0, 0, 0, 0)
                     minWidth = 0
                     minimumWidth = 0
@@ -397,7 +405,7 @@ class SinhalaImeService : InputMethodService() {
                     minimumHeight = 0
                     val h = if (isNumRow) dp(numRowHeightDp) else dp(keyHeightDp)
                     layoutParams = LinearLayout.LayoutParams(0, h, weight).apply {
-                        setMargins(dp(2), 0, dp(2), 0)
+                        setMargins(dp(3), 0, dp(3), 0)
                     }
 
                     if (key == "DEL") {
@@ -427,6 +435,11 @@ class SinhalaImeService : InputMethodService() {
                     }
                 }
                 rowLayout.addView(btn)
+            }
+            if (isHomeRow) {
+                rowLayout.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, dp(1), 0.45f)
+                })
             }
             keysContainer.addView(rowLayout)
         }
@@ -1077,10 +1090,10 @@ class SinhalaImeService : InputMethodService() {
         keysContainer.addView(scroll)
     }
 
-    private fun pillDrawable(colorInt: Int): GradientDrawable {
+    private fun pillDrawable(colorInt: Int, radiusDp: Int = 8): GradientDrawable {
         return GradientDrawable().apply {
             setColor(colorInt)
-            cornerRadius = dp(8).toFloat()
+            cornerRadius = dp(radiusDp).toFloat()
         }
     }
 
