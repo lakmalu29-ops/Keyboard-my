@@ -4,6 +4,8 @@ object SinglishConverter {
 
     private val vowels = listOf(
         "aae" to "ඈ",
+        "AA" to "ඈ",
+        "Aa" to "ඈ",
         "aa" to "ආ",
         "ae" to "ඇ",
         "ai" to "ඓ",
@@ -17,7 +19,7 @@ object SinglishConverter {
         "uu" to "ඌ",
         "ru" to "ඍ",
         "a" to "අ",
-        "A" to "ආ",
+        "A" to "ඇ",
         "e" to "එ",
         "E" to "ඒ",
         "i" to "ඉ",
@@ -30,6 +32,8 @@ object SinglishConverter {
 
     private val vowelSigns = listOf(
         "aae" to "ෑ",
+        "AA" to "ෑ",
+        "Aa" to "ෑ",
         "aa" to "ා",
         "ae" to "ැ",
         "ai" to "ෛ",
@@ -43,7 +47,7 @@ object SinglishConverter {
         "uu" to "ූ",
         "ru" to "ෘ",
         "a" to "",
-        "A" to "ා",
+        "A" to "ැ",
         "e" to "ෙ",
         "E" to "ේ",
         "i" to "ි",
@@ -106,8 +110,8 @@ object SinglishConverter {
         "H" to "ඃ"
     )
 
-    private const val HAL = "්"
-    private const val ZWJ = "‍"
+    private const val HAL = "\u0DCA"
+    private const val ZWJ = "\u200D"
 
     fun toSinhala(input: String): String {
         if (input.isEmpty()) return ""
@@ -123,14 +127,9 @@ object SinglishConverter {
                 continue
             }
 
-            // Try matching a consonant first
-            val consMatch = consonants.firstOrNull { (key, _) ->
-                input.startsWith(key, i)
-            }
-
+            val consMatch = consonants.firstOrNull { (key, _) -> input.startsWith(key, i) }
             if (consMatch != null) {
                 val (cKey, cChar) = consMatch
-                // Special: Anusvara (ං) and Visarga (ඃ) do not take halanta or vowel signs
                 if (cChar == "ං" || cChar == "ඃ") {
                     sb.append(cChar)
                     i += cKey.length
@@ -140,7 +139,6 @@ object SinglishConverter {
                 sb.append(cChar)
                 i += cKey.length
 
-                // Check Yansaya (Consonant + y + vowel) or Rakaransaya (Consonant + r + vowel)
                 var hasJoiner = false
                 if (i < n && (input[i] == 'y' || input[i] == 'r') && cKey != "y" && cKey != "r") {
                     val nextAfter = i + 1
@@ -148,17 +146,13 @@ object SinglishConverter {
                         vowelSigns.firstOrNull { (vKey, _) -> input.startsWith(vKey, nextAfter) }
                     } else null
                     if (nextVowel != null) {
-                        if (input[i] == 'y') {
-                            sb.append(HAL).append(ZWJ).append("ය")
-                        } else {
-                            sb.append(HAL).append(ZWJ).append("ර")
-                        }
+                        if (input[i] == 'y') sb.append(HAL).append(ZWJ).append("ය")
+                        else sb.append(HAL).append(ZWJ).append("ර")
                         i++
                         hasJoiner = true
                     }
                 }
 
-                // Check for a vowel sign after the consonant (or joiner)
                 val vMatch = if (i < n) {
                     vowelSigns.firstOrNull { (vKey, _) -> input.startsWith(vKey, i) }
                 } else null
@@ -174,17 +168,13 @@ object SinglishConverter {
                 continue
             }
 
-            // Try matching an independent vowel
-            val vMatch = vowels.firstOrNull { (vKey, _) ->
-                input.startsWith(vKey, i)
-            }
+            val vMatch = vowels.firstOrNull { (vKey, _) -> input.startsWith(vKey, i) }
             if (vMatch != null) {
                 sb.append(vMatch.second)
                 i += vMatch.first.length
                 continue
             }
 
-            // Fallback
             sb.append(ch)
             i++
         }

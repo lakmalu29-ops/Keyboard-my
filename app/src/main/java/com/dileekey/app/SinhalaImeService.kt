@@ -3,21 +3,27 @@ package com.dileekey.app
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -29,18 +35,29 @@ class SinhalaImeService : InputMethodService() {
     private var isShift = false
     private val singlishBuffer = StringBuilder()
 
+    private lateinit var rootFrame: FrameLayout
+    private lateinit var bgImageView: ImageView
+    private lateinit var bgDimView: View
     private lateinit var rootLayout: LinearLayout
     private lateinit var previewText: TextView
     private lateinit var modeBadge: Button
     private lateinit var settingsBtn: Button
     private lateinit var keysContainer: LinearLayout
 
-    // Strong reference so GC never collects the live-update listener
+    private val repeatHandler = Handler(Looper.getMainLooper())
+    private var isDeleting = false
+    private val deleteRunnable = object : Runnable {
+        override fun run() {
+            if (isDeleting) {
+                performBackspace()
+                repeatHandler.postDelayed(this, 55L)
+            }
+        }
+    }
+
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         if (::keysContainer.isInitialized) {
-            rootLayout.post {
-                renderKeys()
-            }
+            rootLayout.post { renderKeys() }
         }
     }
 
@@ -62,19 +79,45 @@ class SinhalaImeService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
-        getSharedPreferences("dilee_key_prefs", Context.MODE_PRIVATE)
+        getSharedPreferences(KeyboardPrefs.PREF_NAME, Context.MODE_PRIVATE)
             .registerOnSharedPreferenceChangeListener(prefListener)
     }
 
     override fun onDestroy() {
-        getSharedPreferences("dilee_key_prefs", Context.MODE_PRIVATE)
+        isDeleting = false
+        repeatHandler.removeCallbacks(deleteRunnable)
+        getSharedPreferences(KeyboardPrefs.PREF_NAME, Context.MODE_PRIVATE)
             .unregisterOnSharedPreferenceChangeListener(prefListener)
         super.onDestroy()
     }
 
     override fun onCreateInputView(): View {
+        rootFrame = FrameLayout(this)
+
+        bgImageView = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            visibility = View.GONE
+        }
+
+        bgDimView = View(this).apply {
+            setBackgroundColor(Color.parseColor("#66000000"))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            visibility = View.GONE
+        }
+
         rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
             setPadding(dp(4), dp(6), dp(4), dp(36))
             setOnApplyWindowInsetsListener { v, insets ->
                 val navBottom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -138,8 +181,12 @@ class SinhalaImeService : InputMethodService() {
         }
         rootLayout.addView(keysContainer)
 
+        rootFrame.addView(bgImageView)
+        rootFrame.addView(bgDimView)
+        rootFrame.addView(rootLayout)
+
         renderKeys()
-        return rootLayout
+        return rootFrame
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
@@ -156,6 +203,8 @@ class SinhalaImeService : InputMethodService() {
 
     override fun onFinishInput() {
         super.onFinishInput()
+        isDeleting = false
+        repeatHandler.removeCallbacks(deleteRunnable)
         singlishBuffer.clear()
         updatePreview()
     }
@@ -206,16 +255,47 @@ class SinhalaImeService : InputMethodService() {
         val keyHeightDp = KeyboardPrefs.getKeyHeightDp(this)
         val fontSizeSp = KeyboardPrefs.getFontSizeSp(this)
         val showNumberRow = KeyboardPrefs.getShowNumberRow(this)
+        val customFontHex = KeyboardPrefs.getFontColorHex(this)
 
-        val bgColorInt = Color.parseColor(theme.bgHex)
-        rootLayout.setBackgroundColor(bgColorInt)
-        applyNavBarTheme(bgColorInt, isLightTheme)
+        val bgFile = KeyboardPrefs.getBgImageFile(this)
+        val hasBgPhoto = bgFile.exists() && bgFile.length() > 0L
+
+        if (hasBgPhoto) {
+            val bmp = BitmapFactory.decodeFile(bgFile.absolutePath)
+            if (bmp != null) {
+                bgImageView.setImageBitmap(bmp)
+                bgImageView.visibility = View.VISIBLE
+                bgDimView.visibility = View.VISIBLE
+                rootFrame.setBackgroundColor(Color.BLACK)
+                rootLayout.setBackgroundColor(Color.TRANSPARENT)
+                applyNavBarTheme(Color.BLACK, false)
+            } else {
+                bgImageView.visibility = View.GONE
+                bgDimView.visibility = View.GONE
+                val bgColorInt = Color.parseColor(theme.bgHex)
+                rootFrame.setBackgroundColor(bgColorInt)
+                rootLayout.setBackgroundColor(bgColorInt)
+                applyNavBarTheme(bgColorInt, isLightTheme)
+            }
+        } else {
+            bgImageView.visibility = View.GONE
+            bgDimView.visibility = View.GONE
+            val bgColorInt = Color.parseColor(theme.bgHex)
+            rootFrame.setBackgroundColor(bgColorInt)
+            rootLayout.setBackgroundColor(bgColorInt)
+            applyNavBarTheme(bgColorInt, isLightTheme)
+        }
+
+        val effectiveTextHex = if (customFontHex.isNotEmpty()) customFontHex else if (hasBgPhoto) "#FFFFFF" else theme.textHex
+        val effectiveTextColor = Color.parseColor(effectiveTextHex)
 
         previewText.setTextColor(Color.parseColor(theme.accentHex))
         modeBadge.setTextColor(Color.parseColor("#0B1120"))
-        modeBadge.background = pillDrawable(theme.accentHex)
-        settingsBtn.setTextColor(Color.parseColor(theme.textHex))
-        settingsBtn.background = pillDrawable(theme.specialKeyHex)
+        modeBadge.background = pillDrawable(Color.parseColor(theme.accentHex))
+        settingsBtn.setTextColor(effectiveTextColor)
+        settingsBtn.background = pillDrawable(
+            if (hasBgPhoto) Color.parseColor("#AA111827") else Color.parseColor(theme.specialKeyHex)
+        )
 
         val rows = mutableListOf<List<String>>()
         if (mode != KeyboardMode.SYMBOLS && showNumberRow) {
@@ -253,24 +333,26 @@ class SinhalaImeService : InputMethodService() {
                 }
 
                 val isSpecial = key in setOf("SHIFT", "DEL", "?123", "ABC", "LANG", "ENTER")
-                val bgHex = when (key) {
-                    "ENTER" -> theme.accentHex
-                    else -> if (isSpecial) theme.specialKeyHex else theme.keyHex
+                val keyBgInt = when {
+                    key == "ENTER" -> Color.parseColor(theme.accentHex)
+                    hasBgPhoto -> Color.parseColor(if (isSpecial) "#AA0F172A" else "#991E293B")
+                    isSpecial -> Color.parseColor(theme.specialKeyHex)
+                    else -> Color.parseColor(theme.keyHex)
                 }
-                val textColor = if (key == "ENTER") Color.parseColor("#0B1120") else Color.parseColor(theme.textHex)
+                val btnTextColor = if (key == "ENTER") Color.parseColor("#0B1120") else effectiveTextColor
 
                 val btn = Button(this).apply {
                     text = label
                     isAllCaps = false
                     typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(textColor)
+                    setTextColor(btnTextColor)
                     val size = when {
                         key == "SPACE" -> (fontSizeSp - 3f).coerceAtLeast(13f)
                         isNumRow -> (fontSizeSp - 2f).coerceAtLeast(14f)
                         else -> fontSizeSp
                     }
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
-                    background = pillDrawable(bgHex)
+                    background = pillDrawable(keyBgInt)
                     setPadding(0, 0, 0, 0)
                     minWidth = 0
                     minimumWidth = 0
@@ -280,9 +362,31 @@ class SinhalaImeService : InputMethodService() {
                     layoutParams = LinearLayout.LayoutParams(0, h, weight).apply {
                         setMargins(dp(2), 0, dp(2), 0)
                     }
-                    setOnClickListener {
-                        feedback(it)
-                        handleKeyPress(key)
+
+                    if (key == "DEL") {
+                        setOnTouchListener { v, event ->
+                            when (event.action) {
+                                MotionEvent.ACTION_DOWN -> {
+                                    feedback(v)
+                                    performBackspace()
+                                    isDeleting = true
+                                    repeatHandler.removeCallbacks(deleteRunnable)
+                                    repeatHandler.postDelayed(deleteRunnable, 380L)
+                                    true
+                                }
+                                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                    isDeleting = false
+                                    repeatHandler.removeCallbacks(deleteRunnable)
+                                    true
+                                }
+                                else -> false
+                            }
+                        }
+                    } else {
+                        setOnClickListener {
+                            feedback(it)
+                            handleKeyPress(key)
+                        }
                     }
                 }
                 rowLayout.addView(btn)
@@ -309,6 +413,21 @@ class SinhalaImeService : InputMethodService() {
         }
     }
 
+    private fun performBackspace() {
+        val ic = currentInputConnection ?: return
+        if (mode == KeyboardMode.SINHALA && singlishBuffer.isNotEmpty()) {
+            singlishBuffer.deleteCharAt(singlishBuffer.length - 1)
+            if (singlishBuffer.isEmpty()) {
+                ic.setComposingText("", 1)
+            } else {
+                ic.setComposingText(SinglishConverter.toSinhala(singlishBuffer.toString()), 1)
+            }
+            updatePreview()
+        } else {
+            ic.deleteSurroundingText(1, 0)
+        }
+    }
+
     private fun handleKeyPress(key: String) {
         val ic = currentInputConnection ?: return
         when (key) {
@@ -326,19 +445,7 @@ class SinhalaImeService : InputMethodService() {
                 renderKeys()
             }
             "LANG" -> toggleLanguage()
-            "DEL" -> {
-                if (mode == KeyboardMode.SINHALA && singlishBuffer.isNotEmpty()) {
-                    singlishBuffer.deleteCharAt(singlishBuffer.length - 1)
-                    if (singlishBuffer.isEmpty()) {
-                        ic.setComposingText("", 1)
-                    } else {
-                        ic.setComposingText(SinglishConverter.toSinhala(singlishBuffer.toString()), 1)
-                    }
-                    updatePreview()
-                } else {
-                    ic.deleteSurroundingText(1, 0)
-                }
-            }
+            "DEL" -> performBackspace()
             "SPACE" -> {
                 commitBuffer()
                 ic.commitText(" ", 1)
@@ -386,9 +493,9 @@ class SinhalaImeService : InputMethodService() {
         }
     }
 
-    private fun pillDrawable(hex: String): GradientDrawable {
+    private fun pillDrawable(colorInt: Int): GradientDrawable {
         return GradientDrawable().apply {
-            setColor(Color.parseColor(hex))
+            setColor(colorInt)
             cornerRadius = dp(8).toFloat()
         }
     }

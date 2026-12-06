@@ -2,11 +2,16 @@ package com.dileekey.app
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -16,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
@@ -28,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.io.FileOutputStream
 import kotlin.math.roundToInt
 
 private val BgDark = Color(0xFF0B1120)
@@ -67,14 +74,44 @@ fun SetupAndSettingsScreen() {
     var keyHeight by remember { mutableStateOf(KeyboardPrefs.getKeyHeightDp(context).toFloat()) }
     var fontSize by remember { mutableStateOf(KeyboardPrefs.getFontSizeSp(context)) }
     var themeIdx by remember { mutableStateOf(KeyboardPrefs.getThemeIndex(context)) }
+    var fontColorHex by remember { mutableStateOf(KeyboardPrefs.getFontColorHex(context)) }
+    var hasBgPhoto by remember { mutableStateOf(KeyboardPrefs.getBgImageFile(context).exists()) }
     var showNumRow by remember { mutableStateOf(KeyboardPrefs.getShowNumberRow(context)) }
     var vibrate by remember { mutableStateOf(KeyboardPrefs.getVibrate(context)) }
     var sound by remember { mutableStateOf(KeyboardPrefs.getSound(context)) }
 
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                if (raw != null) {
+                    val bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size)
+                    if (bmp != null) {
+                        val maxDim = 1080
+                        val ratio = minOf(maxDim.toFloat() / bmp.width, maxDim.toFloat() / bmp.height, 1f)
+                        val scaled = if (ratio < 1f) {
+                            Bitmap.createScaledBitmap(bmp, (bmp.width * ratio).toInt(), (bmp.height * ratio).toInt(), true)
+                        } else bmp
+                        FileOutputStream(KeyboardPrefs.getBgImageFile(context)).use { out ->
+                            scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                        }
+                        KeyboardPrefs.notifyBgImageChanged(context)
+                        hasBgPhoto = true
+                        Toast.makeText(context, "Keyboard background updated!", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }.onFailure {
+                Toast.makeText(context, "Could not load photo", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -131,9 +168,8 @@ fun SetupAndSettingsScreen() {
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("KEYBOARD CUSTOMIZATION", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text("KEYBOARD CUSTOMIZATION (LIVE)", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
 
-            // Key Height Slider
             Text("Keyboard Size (Key Height): ${keyHeight.roundToInt()} dp", color = TextMain, fontSize = 13.sp)
             Slider(
                 value = keyHeight,
@@ -144,7 +180,6 @@ fun SetupAndSettingsScreen() {
                 valueRange = 44f..68f
             )
 
-            // Font Size Slider
             Text("Letter Size: ${fontSize.roundToInt()} sp", color = TextMain, fontSize = 13.sp)
             Slider(
                 value = fontSize,
@@ -154,6 +189,35 @@ fun SetupAndSettingsScreen() {
                 },
                 valueRange = 14f..22f
             )
+
+            // Gallery Background Photo
+            Text("Background Photo (Gallery):", color = TextMain, fontSize = 13.sp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = { photoPicker.launch("image/*") },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = AccentCyan),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Pick Photo", fontSize = 13.sp)
+                }
+                if (hasBgPhoto) {
+                    OutlinedButton(
+                        onClick = {
+                            KeyboardPrefs.clearBgImage(context)
+                            hasBgPhoto = false
+                        },
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Remove", color = Color(0xFFF87171), fontSize = 13.sp)
+                    }
+                }
+            }
 
             // Theme Picker
             Text("Keyboard Theme:", color = TextMain, fontSize = 13.sp)
@@ -183,7 +247,37 @@ fun SetupAndSettingsScreen() {
                 }
             }
 
-            // Toggles
+            // Font Color Picker
+            Text("Font Color (Letters):", color = TextMain, fontSize = 13.sp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                KeyboardPrefs.fontColorOptions.forEach { (name, hex) ->
+                    FilterChip(
+                        selected = fontColorHex == hex,
+                        onClick = {
+                            fontColorHex = hex
+                            KeyboardPrefs.setFontColorHex(context, hex)
+                        },
+                        leadingIcon = if (hex.isNotEmpty()) {
+                            {
+                                Box(
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(android.graphics.Color.parseColor(hex)))
+                                        .border(1.dp, Color.Gray, CircleShape)
+                                )
+                            }
+                        } else null,
+                        label = { Text(name, fontSize = 12.sp) }
+                    )
+                }
+            }
+
             SettingToggle("Show Number Row (1–0)", showNumRow) {
                 showNumRow = it
                 KeyboardPrefs.setShowNumberRow(context, it)
@@ -202,7 +296,7 @@ fun SetupAndSettingsScreen() {
         OutlinedTextField(
             value = testText,
             onValueChange = { testText = it },
-            label = { Text("මෙතන type කරලා test කරන්න (Tap here)...") },
+            label = { Text("මෙතන tap කරලා live test කරන්න...") },
             modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp),
             maxLines = 4
         )

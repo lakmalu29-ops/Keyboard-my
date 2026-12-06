@@ -1,6 +1,7 @@
 package com.dileekey.app
 
 import android.content.Context
+import java.io.File
 
 data class KeyboardThemeColors(
     val name: String,
@@ -12,7 +13,7 @@ data class KeyboardThemeColors(
 )
 
 object KeyboardPrefs {
-    private const val PREF_NAME = "dilee_key_prefs"
+    const val PREF_NAME = "dilee_key_prefs"
 
     val themes = listOf(
         KeyboardThemeColors("Cyber Dark", "#0B1120", "#283548", "#1E293B", "#38BDF8", "#FFFFFF"),
@@ -20,6 +21,18 @@ object KeyboardPrefs {
         KeyboardThemeColors("Midnight Purple", "#130924", "#2D1B4E", "#1E1136", "#C084FC", "#FFFFFF"),
         KeyboardThemeColors("Crimson Gamer", "#14090D", "#2E151D", "#1F0D13", "#FB7185", "#FFFFFF"),
         KeyboardThemeColors("Light Clean", "#E2E8F0", "#FFFFFF", "#CBD5E1", "#0284C7", "#0F172A")
+    )
+
+    val fontColorOptions = listOf(
+        "Auto" to "",
+        "White" to "#FFFFFF",
+        "Cyan" to "#38BDF8",
+        "Green" to "#34D399",
+        "Gold" to "#FBBF24",
+        "Pink" to "#F472B6",
+        "Red" to "#F87171",
+        "Purple" to "#C084FC",
+        "Black" to "#0F172A"
     )
 
     fun getKeyHeightDp(context: Context): Int =
@@ -44,6 +57,13 @@ object KeyboardPrefs {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putInt("theme_idx", idx).apply()
     }
 
+    fun getFontColorHex(context: Context): String =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString("font_color", "") ?: ""
+
+    fun setFontColorHex(context: Context, hex: String) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putString("font_color", hex).apply()
+    }
+
     fun getShowNumberRow(context: Context): Boolean =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getBoolean("num_row", true)
 
@@ -63,5 +83,19 @@ object KeyboardPrefs {
 
     fun setSound(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("sound", enabled).apply()
+    }
+
+    fun getBgImageFile(context: Context): File = File(context.filesDir, "kb_bg.jpg")
+
+    fun notifyBgImageChanged(context: Context) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putLong("bg_image_ts", System.currentTimeMillis())
+            .apply()
+    }
+
+    fun clearBgImage(context: Context) {
+        getBgImageFile(context).delete()
+        notifyBgImageChanged(context)
     }
 }
