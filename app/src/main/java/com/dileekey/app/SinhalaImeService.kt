@@ -1,5 +1,6 @@
 package com.dileekey.app
 
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -26,13 +27,17 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 
 class SinhalaImeService : InputMethodService() {
 
     private enum class KeyboardMode { SINHALA, ENGLISH, SYMBOLS }
+    private enum class PanelMode { NONE, EMOJI, CLIPBOARD }
 
     private var mode = KeyboardMode.SINHALA
+    private var panelMode = PanelMode.NONE
+    private var emojiCategory = 0
     private var isShift = false
     private val singlishBuffer = StringBuilder()
     private val englishWordBuffer = StringBuilder()
@@ -44,6 +49,8 @@ class SinhalaImeService : InputMethodService() {
     private lateinit var bgDimView: View
     private lateinit var rootLayout: LinearLayout
     private lateinit var previewText: TextView
+    private lateinit var emojiBtn: Button
+    private lateinit var clipBtn: Button
     private lateinit var modeBadge: Button
     private lateinit var settingsBtn: Button
     private lateinit var suggestionStrip: LinearLayout
@@ -57,6 +64,13 @@ class SinhalaImeService : InputMethodService() {
                 performBackspace()
                 repeatHandler.postDelayed(this, 55L)
             }
+        }
+    }
+
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        ClipboardHistory.syncFromSystem(this)
+        if (panelMode == PanelMode.CLIPBOARD && ::keysContainer.isInitialized) {
+            rootLayout.post { renderKeys() }
         }
     }
 
@@ -90,6 +104,11 @@ class SinhalaImeService : InputMethodService() {
         WordPredictor.initAsync(this)
         getSharedPreferences(KeyboardPrefs.PREF_NAME, Context.MODE_PRIVATE)
             .registerOnSharedPreferenceChangeListener(prefListener)
+        runCatching {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.addPrimaryClipChangedListener(clipListener)
+        }
+        ClipboardHistory.syncFromSystem(this)
     }
 
     override fun onDestroy() {
@@ -97,6 +116,10 @@ class SinhalaImeService : InputMethodService() {
         repeatHandler.removeCallbacks(deleteRunnable)
         getSharedPreferences(KeyboardPrefs.PREF_NAME, Context.MODE_PRIVATE)
             .unregisterOnSharedPreferenceChangeListener(prefListener)
+        runCatching {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.removePrimaryClipChangedListener(clipListener)
+        }
         super.onDestroy()
     }
 
@@ -143,10 +166,49 @@ class SinhalaImeService : InputMethodService() {
         }
 
         previewText = TextView(this).apply {
-            textSize = 14f
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             text = "සිංග්ලිශ් (Singlish Ready)"
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        emojiBtn = Button(this).apply {
+            text = "😊"
+            textSize = 15f
+            isAllCaps = false
+            setPadding(0, 0, 0, 0)
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(32))
+                .apply { setMargins(dp(4), 0, dp(4), 0) }
+            setOnClickListener {
+                feedback(it)
+                panelMode = if (panelMode == PanelMode.EMOJI) PanelMode.NONE else PanelMode.EMOJI
+                renderKeys()
+            }
+        }
+
+        clipBtn = Button(this).apply {
+            text = "📋"
+            textSize = 15f
+            isAllCaps = false
+            setPadding(0, 0, 0, 0)
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(32))
+                .apply { setMargins(0, 0, dp(4), 0) }
+            setOnClickListener {
+                feedback(it)
+                ClipboardHistory.syncFromSystem(this@SinhalaImeService)
+                panelMode = if (panelMode == PanelMode.CLIPBOARD) PanelMode.NONE else PanelMode.CLIPBOARD
+                renderKeys()
+            }
         }
 
         modeBadge = Button(this).apply {
@@ -175,6 +237,8 @@ class SinhalaImeService : InputMethodService() {
         }
 
         topBar.addView(previewText)
+        topBar.addView(emojiBtn)
+        topBar.addView(clipBtn)
         topBar.addView(modeBadge)
         topBar.addView(settingsBtn)
         rootLayout.addView(topBar)
@@ -211,6 +275,7 @@ class SinhalaImeService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        ClipboardHistory.syncFromSystem(this)
         renderKeys()
         updatePreviewAndSuggestions()
     }
@@ -226,6 +291,7 @@ class SinhalaImeService : InputMethodService() {
 
     override fun onFinishInput() {
         super.onFinishInput()
+        panelMode = PanelMode.NONE
         isDeleting = false
         repeatHandler.removeCallbacks(deleteRunnable)
         singlishBuffer.clear()
@@ -243,6 +309,7 @@ class SinhalaImeService : InputMethodService() {
     }
 
     private fun toggleLanguage() {
+        panelMode = PanelMode.NONE
         commitBuffer(applyAutoCorrect = false)
         englishWordBuffer.clear()
         mode = if (mode == KeyboardMode.SINHALA) KeyboardMode.ENGLISH else KeyboardMode.SINHALA
@@ -319,10 +386,21 @@ class SinhalaImeService : InputMethodService() {
         previewText.setTextColor(Color.parseColor(theme.accentHex))
         modeBadge.setTextColor(Color.parseColor("#0B1120"))
         modeBadge.background = pillDrawable(Color.parseColor(theme.accentHex))
+        val topBtnBg = if (hasBgPhoto) Color.parseColor("#AA111827") else Color.parseColor(theme.specialKeyHex)
+        val activeTabBg = Color.parseColor(theme.accentHex)
+        emojiBtn.background = pillDrawable(if (panelMode == PanelMode.EMOJI) activeTabBg else topBtnBg)
+        clipBtn.background = pillDrawable(if (panelMode == PanelMode.CLIPBOARD) activeTabBg else topBtnBg)
         settingsBtn.setTextColor(effectiveTextColor)
-        settingsBtn.background = pillDrawable(
-            if (hasBgPhoto) Color.parseColor("#AA111827") else Color.parseColor(theme.specialKeyHex)
-        )
+        settingsBtn.background = pillDrawable(topBtnBg)
+
+        if (panelMode == PanelMode.EMOJI) {
+            renderEmojiPanel(theme, hasBgPhoto, effectiveTextColor, keyHeightDp)
+            return
+        }
+        if (panelMode == PanelMode.CLIPBOARD) {
+            renderClipboardPanel(theme, hasBgPhoto, effectiveTextColor, keyHeightDp)
+            return
+        }
 
         val rows = mutableListOf<List<String>>()
         if (mode != KeyboardMode.SYMBOLS && showNumberRow) {
@@ -449,7 +527,7 @@ class SinhalaImeService : InputMethodService() {
             lastAutoCorrectReplaced = null
             ic.deleteSurroundingText(repl.length + 1, 0)
             ic.commitText(orig, 1)
-            WordPredictor.learnWord(this, orig)
+            WordPredictor.learnWord(this, orig, weight = 3)
             updatePreviewAndSuggestions()
             return
         }
@@ -505,7 +583,7 @@ class SinhalaImeService : InputMethodService() {
                 updatePreviewAndSuggestions()
             }
             "ENTER" -> {
-                commitBuffer(applyAutoCorrect = false)
+                commitBuffer(applyAutoCorrect = KeyboardPrefs.getAutoCorrect(this))
                 if (englishWordBuffer.isNotEmpty()) {
                     WordPredictor.learnWord(this, englishWordBuffer.toString())
                     englishWordBuffer.clear()
@@ -523,7 +601,7 @@ class SinhalaImeService : InputMethodService() {
                     ic.setComposingText(sinhala, 1)
                     updatePreviewAndSuggestions()
                 } else {
-                    commitBuffer(applyAutoCorrect = false)
+                    commitBuffer(applyAutoCorrect = KeyboardPrefs.getAutoCorrect(this))
                     if (mode == KeyboardMode.ENGLISH && outChar.length == 1 && outChar[0].isLetter()) {
                         englishWordBuffer.append(outChar)
                     } else {
@@ -628,6 +706,294 @@ class SinhalaImeService : InputMethodService() {
             }
             suggestionStrip.addView(chip)
         }
+    }
+
+    private fun renderEmojiPanel(
+        theme: KeyboardPrefs.ThemeOption,
+        hasBgPhoto: Boolean,
+        effectiveTextColor: Int,
+        keyHeightDp: Int
+    ) {
+        val categories = listOf(
+            "😀" to listOf(
+                "😀", "😂", "🤣", "😊", "😍", "🥰", "😘",
+                "😎", "🤩", "🥳", "😅", "😭", "😢", "😡",
+                "🤯", "😱", "🤔", "🤗", "😴", "🤤", "😇",
+                "🥺", "😜", "🤪", "😏", "😒", "🙄", "😬"
+            ),
+            "❤️" to listOf(
+                "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤",
+                "🤍", "💔", "💖", "💕", "👍", "👎", "👌",
+                "✌️", "🤞", "🙏", "👏", "🙌", "💪", "🤝",
+                "🫶", "🔥", "✨", "💯", "⭐", "🌟", "💫"
+            ),
+            "🎉" to listOf(
+                "🎉", "🎊", "🎂", "🎁", "🎈", "🏆", "🥇",
+                "☕", "🍵", "🍔", "🍕", "🍛", "🍰", "🍫",
+                "🚗", "🏍️", "✈️", "📱", "💻", "🎧", "📷",
+                "🎵", "⚽", "🏏", "🌙", "☀️", "🌧️", "🇱🇰"
+            ),
+            "🐶" to listOf(
+                "🐶", "🐱", "🐼", "🦁", "🐯", "🦊", "🐵",
+                "🐘", "🦚", "🦋", "🐝", "🐬", "🐢", "🦉",
+                "🌹", "🌺", "🌻", "🌸", "🌴", "🍀", "🌈"
+            )
+        )
+
+        val panelBg = if (hasBgPhoto) Color.parseColor("#AA0F172A") else Color.parseColor(theme.specialKeyHex)
+        val cellBg = if (hasBgPhoto) Color.parseColor("#881E293B") else Color.parseColor(theme.keyHex)
+        val accentBg = Color.parseColor(theme.accentHex)
+
+        // Category & control row
+        val tabRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(38)
+            ).apply { setMargins(0, dp(2), 0, dp(4)) }
+        }
+
+        for (idx in categories.indices) {
+            val tabBtn = Button(this).apply {
+                text = categories[idx].first
+                textSize = 16f
+                isAllCaps = false
+                background = pillDrawable(if (emojiCategory == idx) accentBg else panelBg)
+                setPadding(0, 0, 0, 0)
+                minWidth = 0
+                minimumWidth = 0
+                minHeight = 0
+                minimumHeight = 0
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                    setMargins(dp(2), 0, dp(2), 0)
+                }
+                setOnClickListener {
+                    feedback(it)
+                    emojiCategory = idx
+                    renderKeys()
+                }
+            }
+            tabRow.addView(tabBtn)
+        }
+
+        val backBtn = Button(this).apply {
+            text = "ABC"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(effectiveTextColor)
+            background = pillDrawable(panelBg)
+            setPadding(0, 0, 0, 0)
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.3f).apply {
+                setMargins(dp(2), 0, dp(2), 0)
+            }
+            setOnClickListener {
+                feedback(it)
+                panelMode = PanelMode.NONE
+                renderKeys()
+            }
+        }
+        tabRow.addView(backBtn)
+
+        val delBtn = Button(this).apply {
+            text = "⌫"
+            textSize = 15f
+            setTextColor(effectiveTextColor)
+            background = pillDrawable(panelBg)
+            setPadding(0, 0, 0, 0)
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.2f).apply {
+                setMargins(dp(2), 0, dp(2), 0)
+            }
+            setOnClickListener {
+                feedback(it)
+                performBackspace()
+            }
+        }
+        tabRow.addView(delBtn)
+        keysContainer.addView(tabRow)
+
+        val gridHeight = dp((keyHeightDp * 4 - 22).coerceAtLeast(160))
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, gridHeight)
+        }
+        val gridCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val emojis = categories[emojiCategory.coerceIn(0, categories.lastIndex)].second
+        val cols = 7
+        for (i in emojis.indices step cols) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(44)
+                ).apply { setMargins(0, dp(2), 0, dp(2)) }
+            }
+            for (c in 0 until cols) {
+                val idx = i + c
+                if (idx < emojis.size) {
+                    val em = emojis[idx]
+                    val btn = Button(this).apply {
+                        text = em
+                        textSize = 21f
+                        background = pillDrawable(cellBg)
+                        setPadding(0, 0, 0, 0)
+                        minWidth = 0
+                        minimumWidth = 0
+                        minHeight = 0
+                        minimumHeight = 0
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                            setMargins(dp(2), 0, dp(2), 0)
+                        }
+                        setOnClickListener {
+                            feedback(it)
+                            commitBuffer(applyAutoCorrect = false)
+                            currentInputConnection?.commitText(em, 1)
+                        }
+                    }
+                    row.addView(btn)
+                } else {
+                    row.addView(View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                    })
+                }
+            }
+            gridCol.addView(row)
+        }
+        scroll.addView(gridCol)
+        keysContainer.addView(scroll)
+    }
+
+    private fun renderClipboardPanel(
+        theme: KeyboardPrefs.ThemeOption,
+        hasBgPhoto: Boolean,
+        effectiveTextColor: Int,
+        keyHeightDp: Int
+    ) {
+        val panelBg = if (hasBgPhoto) Color.parseColor("#AA0F172A") else Color.parseColor(theme.specialKeyHex)
+        val cardBg = if (hasBgPhoto) Color.parseColor("#991E293B") else Color.parseColor(theme.keyHex)
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(38)
+            ).apply { setMargins(dp(2), dp(2), dp(2), dp(4)) }
+        }
+
+        val title = TextView(this).apply {
+            text = "📋 කොපි කරපු ඒවා (Clipboard)"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(effectiveTextColor)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        val clearBtn = Button(this).apply {
+            text = "Clear"
+            textSize = 12f
+            isAllCaps = false
+            setTextColor(effectiveTextColor)
+            background = pillDrawable(panelBg)
+            setPadding(dp(10), 0, dp(10), 0)
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)).apply {
+                setMargins(0, 0, dp(6), 0)
+            }
+            setOnClickListener {
+                feedback(it)
+                ClipboardHistory.clear(this@SinhalaImeService)
+                renderKeys()
+            }
+        }
+
+        val backBtn = Button(this).apply {
+            text = "ABC"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#0B1120"))
+            background = pillDrawable(Color.parseColor(theme.accentHex))
+            setPadding(dp(12), 0, dp(12), 0)
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32))
+            setOnClickListener {
+                feedback(it)
+                panelMode = PanelMode.NONE
+                renderKeys()
+            }
+        }
+
+        header.addView(title)
+        header.addView(clearBtn)
+        header.addView(backBtn)
+        keysContainer.addView(header)
+
+        val listHeight = dp((keyHeightDp * 4 - 22).coerceAtLeast(160))
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, listHeight)
+        }
+        val listCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val items = ClipboardHistory.getItems(this)
+        if (items.isEmpty()) {
+            val emptyTv = TextView(this).apply {
+                text = "තවම කොපි කරපු දේවල් නැහැ. Text එකක් copy කරාම මෙතන පෙන්නයි."
+                textSize = 13f
+                setTextColor(effectiveTextColor)
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(36), dp(12), dp(12))
+            }
+            listCol.addView(emptyTv)
+        } else {
+            for (item in items) {
+                val card = Button(this).apply {
+                    text = item
+                    isAllCaps = false
+                    textSize = 13f
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    setTextColor(effectiveTextColor)
+                    background = pillDrawable(cardBg)
+                    setPadding(dp(12), dp(8), dp(12), dp(8))
+                    minHeight = 0
+                    minimumHeight = 0
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { setMargins(dp(2), dp(3), dp(2), dp(3)) }
+                    setOnClickListener {
+                        feedback(it)
+                        commitBuffer(applyAutoCorrect = false)
+                        currentInputConnection?.commitText(item, 1)
+                        panelMode = PanelMode.NONE
+                        renderKeys()
+                    }
+                }
+                listCol.addView(card)
+            }
+        }
+
+        scroll.addView(listCol)
+        keysContainer.addView(scroll)
     }
 
     private fun pillDrawable(colorInt: Int): GradientDrawable {

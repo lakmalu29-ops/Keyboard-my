@@ -85,12 +85,10 @@ object WordPredictor {
     @Volatile private var dictsLoaded = false
     @Volatile private var dictsLoading = false
 
-    // Ordered by frequency descending
     @Volatile private var siDict = LinkedHashMap<String, Int>()
     @Volatile private var siTopList = emptyList<String>()
     @Volatile private var siPhoneticIndex = HashMap<String, MutableList<String>>()
     @Volatile private var enDict = LinkedHashMap<String, Int>()
-    @Volatile private var enTopList = emptyList<String>()
 
     private var cachedFreq: MutableMap<String, Int>? = null
 
@@ -127,14 +125,12 @@ object WordPredictor {
             }
         }
 
-        // Ensure built-in everyday Sri Lankan words are always present with decent priority
         for (w in fallbackSinhalaWords) {
             if (!newSiDict.containsKey(w)) {
                 newSiDict[w] = 500
             }
         }
 
-        // Build phonetic skeleton index (preserving frequency order!)
         for (w in newSiDict.keys) {
             val pk = phoneticKey(w)
             if (pk.isNotEmpty()) {
@@ -166,7 +162,6 @@ object WordPredictor {
         siTopList = newSiDict.keys.take(15_000)
         siPhoneticIndex = newPhonetic
         enDict = newEnDict
-        enTopList = newEnDict.keys.take(10_000)
     }
 
     private fun loadFreq(context: Context): MutableMap<String, Int> {
@@ -197,11 +192,11 @@ object WordPredictor {
             .apply()
     }
 
-    fun learnWord(context: Context, word: String) {
+    fun learnWord(context: Context, word: String, weight: Int = 1) {
         val clean = word.trim()
         if (clean.length < 2) return
         val map = loadFreq(context)
-        map[clean] = (map[clean] ?: 0) + 1
+        map[clean] = (map[clean] ?: 0) + weight
         saveFreq(context, map)
     }
 
@@ -227,7 +222,6 @@ object WordPredictor {
         val results = ArrayList<String>(4)
         results.add(q)
 
-        // 1. User's learned words matching prefix
         val learnedMatches = freq.entries
             .filter { it.key.startsWith(q, ignoreCase = !isSinhala) && it.key != q }
             .sortedByDescending { it.value }
@@ -237,7 +231,6 @@ object WordPredictor {
             if (!results.contains(m)) results.add(m)
         }
 
-        // 2. If Sinhala & q is not in dictionary, surface phonetic correction as a suggestion chip!
         if (isSinhala && results.size < 3 && !siDict.containsKey(q)) {
             val corrected = autoCorrectSinhala(context, q)
             if (corrected != q && !results.contains(corrected)) {
@@ -245,7 +238,6 @@ object WordPredictor {
             }
         }
 
-        // 3. Dictionary prefix matches (already sorted by frequency)
         if (results.size < 3) {
             val corpus = if (isSinhala) {
                 if (siDict.isNotEmpty()) siDict.keys else fallbackSinhalaWords
@@ -271,16 +263,17 @@ object WordPredictor {
         val w = word.trim()
         if (w.length < 2) return w
 
-        // 1. Explicit common typo table
+        // 1. Explicit everyday typo table
         typoCorrections[w]?.let { return it }
 
         val freq = loadFreq(context)
-        // 2. If already known in user's learned words or full Sinhala dictionary, NEVER alter it!
-        if (freq.containsKey(w) || siDict.containsKey(w) || fallbackSinhalaWords.contains(w)) {
-            return w
-        }
+        // 2. If user explicitly learned this word (>= 2 uses), keep it
+        if ((freq[w] ?: 0) >= 2) return w
 
-        // Do not auto-correct very short (< 3 char) unknown words to avoid false positives
+        val dictFreq = siDict[w] ?: 0
+        // If it's a solidly established word in the dictionary or fallback list, keep it
+        if (dictFreq >= 20 || fallbackSinhalaWords.contains(w)) return w
+
         if (w.length < 3) return w
 
         // 3. Phonetic / Sinhala confusion-group match in O(1)
@@ -297,22 +290,22 @@ object WordPredictor {
                     bestCand = c
                 }
             }
-            return bestCand
+            // If w was a rare noisy word (dictFreq < 20), only override if bestCand is clearly common
+            if (dictFreq == 0 || (siDict[bestCand] ?: 0) >= dictFreq * 10) {
+                return bestCand
+            }
         }
 
-        // 4. Strict single-character typo fallback (maxDist = 1 only, length >= 4)
-        if (w.length < 4) return w
+        if (dictFreq > 0 || w.length < 4) return w
 
-        val firstPhonetic = phoneticChar(w[0])
+        // 4. Damerau-Levenshtein distance == 1 fallback (catches single missing/extra/wrong/swapped char)
         var bestMatch: String? = null
         var bestScore = -1
 
-        // Check user's frequently typed words first
         for ((cand, count) in freq) {
             if (count < 2 || !containsSinhala(cand)) continue
             if (kotlin.math.abs(cand.length - w.length) > 1) continue
-            if (phoneticChar(cand[0]) != firstPhonetic) continue
-            if (levenshtein(w, cand) == 1) {
+            if (damerauLevenshtein(w, cand) == 1) {
                 val score = count * 5000
                 if (score > bestScore) {
                     bestScore = score
@@ -322,14 +315,12 @@ object WordPredictor {
         }
         if (bestMatch != null) return bestMatch
 
-        // Check top 15,000 high-frequency Sinhala words (only words with freq >= 20)
         val topPool = if (siTopList.isNotEmpty()) siTopList else fallbackSinhalaWords
         for (cand in topPool) {
             val cFreq = siDict[cand] ?: 100
-            if (cFreq < 20) continue
+            if (cFreq < 25) continue
             if (kotlin.math.abs(cand.length - w.length) > 1) continue
-            if (phoneticChar(cand[0]) != firstPhonetic) continue
-            if (levenshtein(w, cand) == 1) {
+            if (damerauLevenshtein(w, cand) == 1) {
                 if (cFreq > bestScore) {
                     bestScore = cFreq
                     bestMatch = cand
@@ -390,17 +381,23 @@ object WordPredictor {
 
     private fun containsSinhala(s: String): Boolean = s.any { it in '\u0D80'..'\u0DFF' }
 
-    private fun levenshtein(a: String, b: String): Int {
-        val dp = IntArray(b.length + 1) { it }
-        for (i in 1..a.length) {
-            var prev = i - 1
-            dp[0] = i
-            for (j in 1..b.length) {
-                val temp = dp[j]
-                dp[j] = if (a[i - 1] == b[j - 1]) prev else 1 + min(prev, min(dp[j], dp[j - 1]))
-                prev = temp
+    private fun damerauLevenshtein(a: String, b: String): Int {
+        val m = a.length
+        val n = b.length
+        if (kotlin.math.abs(m - n) > 2) return 3
+        val dp = Array(m + 1) { IntArray(n + 1) }
+        for (i in 0..m) dp[i][0] = i
+        for (j in 0..n) dp[0][j] = j
+        for (i in 1..m) {
+            for (j in 1..n) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                var v = min(min(dp[i - 1][j] + 1, dp[i][j - 1] + 1), dp[i - 1][j - 1] + cost)
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) {
+                    v = min(v, dp[i - 2][j - 2] + 1)
+                }
+                dp[i][j] = v
             }
         }
-        return dp[b.length]
+        return dp[m][n]
     }
 }
