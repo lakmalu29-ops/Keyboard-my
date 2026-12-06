@@ -202,10 +202,40 @@ class SinhalaImeService : InputMethodService() {
         return rootFrame
     }
 
+    private fun updateAutoShift() {
+        if (mode != KeyboardMode.ENGLISH) return
+        val ic = currentInputConnection
+        val info = currentInputEditorInfo
+        if (ic == null) {
+            isShift = true
+            return
+        }
+        val before = ic.getTextBeforeCursor(4, 0)?.toString() ?: ""
+        val capsMode = if (info != null && info.inputType != 0) {
+            ic.getCursorCapsMode(info.inputType)
+        } else 0
+        isShift = before.isEmpty() ||
+            before.endsWith("\n") ||
+            before.endsWith(". ") ||
+            before.endsWith("! ") ||
+            before.endsWith("? ") ||
+            capsMode != 0
+    }
+
+    override fun onWindowShown() {
+        super.onWindowShown()
+        ClipboardHistory.syncFromSystem(this)
+        if (panelMode == PanelMode.CLIPBOARD && ::keysContainer.isInitialized) {
+            renderKeys()
+        }
+    }
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         RemoteConfigManager.fetchAsync(this) { if (::keysContainer.isInitialized) rootLayout.post { renderKeys() } }
         ClipboardHistory.syncFromSystem(this)
+        repeatHandler.postDelayed({ ClipboardHistory.syncFromSystem(this) }, 180L)
+        updateAutoShift()
         renderKeys()
         updatePreviewAndSuggestions()
     }
@@ -246,6 +276,7 @@ class SinhalaImeService : InputMethodService() {
         englishWordBuffer.clear()
         mode = if (mode == KeyboardMode.SINHALA) KeyboardMode.ENGLISH else KeyboardMode.SINHALA
         isShift = false
+        updateAutoShift()
         renderKeys()
         updatePreviewAndSuggestions()
     }
@@ -447,9 +478,20 @@ class SinhalaImeService : InputMethodService() {
                             }
                         }
                     } else {
-                        setOnClickListener {
-                            feedback(it)
-                            handleKeyPress(key)
+                        setOnTouchListener { v, event ->
+                            when (event.actionMasked) {
+                                MotionEvent.ACTION_DOWN -> {
+                                    v.alpha = 0.65f
+                                    feedback(v)
+                                    handleKeyPress(key)
+                                    true
+                                }
+                                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                    v.alpha = 1f
+                                    true
+                                }
+                                else -> false
+                            }
                         }
                     }
                 }
@@ -545,6 +587,9 @@ class SinhalaImeService : InputMethodService() {
                 }
             } else {
                 ic.deleteSurroundingText(1, 0)
+                val prevShift = isShift
+                updateAutoShift()
+                if (isShift != prevShift) renderKeys()
             }
             updatePreviewAndSuggestions()
         }
@@ -580,6 +625,9 @@ class SinhalaImeService : InputMethodService() {
                     englishWordBuffer.clear()
                 }
                 ic.commitText(" ", 1)
+                val prevShift = isShift
+                updateAutoShift()
+                if (isShift != prevShift) renderKeys()
                 updatePreviewAndSuggestions()
             }
             "ENTER" -> {
@@ -589,6 +637,9 @@ class SinhalaImeService : InputMethodService() {
                     englishWordBuffer.clear()
                 }
                 sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+                val prevShift = isShift
+                updateAutoShift()
+                if (isShift != prevShift) renderKeys()
                 updatePreviewAndSuggestions()
             }
             else -> {
@@ -739,6 +790,7 @@ class SinhalaImeService : InputMethodService() {
                     englishWordBuffer.clear()
                     mode = KeyboardMode.ENGLISH
                     isShift = false
+                    updateAutoShift()
                     renderKeys()
                 }
             })

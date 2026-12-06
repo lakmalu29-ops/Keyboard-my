@@ -10,7 +10,7 @@ object RemoteConfigManager {
     private const val PREF_NAME = "dilee_remote_cfg"
     private const val KEY_RAW_JSON = "raw_json"
     private const val KEY_LAST_FETCH = "last_fetch_ms"
-    private const val FETCH_INTERVAL_MS = 10 * 60 * 1000L
+    private const val FETCH_INTERVAL_MS = 30 * 1000L
 
     private val configUrls = listOf(
         "https://raw.githubusercontent.com/lakmalu29-ops/Keyboard-my/main/remote_config.json",
@@ -43,7 +43,8 @@ object RemoteConfigManager {
         executor.execute {
             for (urlStr in configUrls) {
                 val success = runCatching {
-                    val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                    val bustUrl = "$urlStr?t=${System.currentTimeMillis()}"
+                    val conn = (URL(bustUrl).openConnection() as HttpURLConnection).apply {
                         connectTimeout = 6000
                         readTimeout = 6000
                         useCaches = false
@@ -60,6 +61,7 @@ object RemoteConfigManager {
                             .putString(KEY_RAW_JSON, parsed.toString())
                             .putLong(KEY_LAST_FETCH, System.currentTimeMillis())
                             .apply()
+                        appCtx.getSharedPreferences(KeyboardPrefs.PREF_NAME, Context.MODE_PRIVATE).edit().putLong("remote_cfg_ts", System.currentTimeMillis()).apply()
                         true
                     } else false
                 }.getOrDefault(false)

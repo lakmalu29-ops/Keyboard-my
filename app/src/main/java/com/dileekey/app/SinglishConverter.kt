@@ -95,6 +95,8 @@ object SinglishConverter {
         "gn" to "ඥ",
         "ng" to "ං",
         "zn" to "ං",
+        "q" to "ද",
+        "Q" to "ධ",
         "k" to "ක",
         "g" to "ග",
         "c" to "ච",

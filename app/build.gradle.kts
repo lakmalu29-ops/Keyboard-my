@@ -167,7 +167,7 @@ android {
 
     defaultConfig {
         applicationId = "com.dileekey.app"
-        minSdk = 26
+        minSdk = 24
         targetSdk = 35
         val runNum = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionCode = runNum + 1
@@ -188,6 +188,7 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

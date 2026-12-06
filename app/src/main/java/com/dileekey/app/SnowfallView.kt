@@ -39,8 +39,15 @@ class SnowfallView(context: Context) : View(context) {
     fun setSnowEnabled(enabled: Boolean) {
         active = enabled
         visibility = if (enabled) VISIBLE else GONE
-        if (enabled && isShown) {
-            postInvalidateOnAnimation()
+        if (enabled) {
+            post { postInvalidateOnAnimation() }
+        }
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (active && visibility == VISIBLE) {
+            post { postInvalidateOnAnimation() }
         }
     }
 
