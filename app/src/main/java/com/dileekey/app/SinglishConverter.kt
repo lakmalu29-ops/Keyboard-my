@@ -17,7 +17,7 @@ object SinglishConverter {
         "oo" to "ඕ",
         "oe" to "ඕ",
         "uu" to "ඌ",
-        "ru" to "ඍ",
+        "Ru" to "ඍ",
         "a" to "අ",
         "A" to "ඇ",
         "e" to "එ",
@@ -45,7 +45,7 @@ object SinglishConverter {
         "oo" to "ෝ",
         "oe" to "ෝ",
         "uu" to "ූ",
-        "ru" to "ෘ",
+        "Ru" to "ෘ",
         "a" to "",
         "A" to "ැ",
         "e" to "ෙ",
@@ -60,11 +60,14 @@ object SinglishConverter {
 
     private val consonants = listOf(
         "nndh" to "ඳ",
+        "nnDh" to "ඳ",
+        "nnd" to "ඬ",
+        "nnD" to "ඬ",
         "nng" to "ඟ",
+        "mmb" to "ඹ",
+        "nnj" to "ඦ",
         "chh" to "ඡ",
         "thh" to "ථ",
-        "nDh" to "ඬ",
-        "ndh" to "ඳ",
         "ng" to "ං",
         "sh" to "ශ",
         "Sh" to "ෂ",
@@ -80,10 +83,6 @@ object SinglishConverter {
         "bh" to "භ",
         "kn" to "ඤ",
         "gn" to "ඥ",
-        "nj" to "ඦ",
-        "mb" to "ඹ",
-        "nd" to "ඳ",
-        "nD" to "ඬ",
         "k" to "ක",
         "g" to "ග",
         "c" to "ච",
@@ -113,6 +112,10 @@ object SinglishConverter {
     private const val HAL = "\u0DCA"
     private const val ZWJ = "\u200D"
 
+    private fun isVowelChar(ch: Char): Boolean {
+        return ch in "aAeEiIoOuU"
+    }
+
     fun toSinhala(input: String): String {
         if (input.isEmpty()) return ""
         val sb = StringBuilder()
@@ -127,7 +130,16 @@ object SinglishConverter {
                 continue
             }
 
-            val consMatch = consonants.firstOrNull { (key, _) -> input.startsWith(key, i) }
+            // If "ng" is followed by a vowel (e.g., ganga, mangala), treat as "n" + "g" instead of "ං"
+            val consMatch = consonants.firstOrNull { (key, _) ->
+                if (key == "ng" && input.startsWith("ng", i)) {
+                    val afterNg = i + 2
+                    afterNg >= n || !isVowelChar(input[afterNg])
+                } else {
+                    input.startsWith(key, i)
+                }
+            }
+
             if (consMatch != null) {
                 val (cKey, cChar) = consMatch
                 if (cChar == "ං" || cChar == "ඃ") {

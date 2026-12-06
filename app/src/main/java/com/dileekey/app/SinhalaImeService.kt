@@ -42,6 +42,7 @@ class SinhalaImeService : InputMethodService() {
     private var isShift = false
     private val singlishBuffer = StringBuilder()
     private val englishWordBuffer = StringBuilder()
+    private var lastCommittedWord: String? = null
     private var lastAutoCorrectOriginal: String? = null
     private var lastAutoCorrectReplaced: String? = null
 
@@ -287,6 +288,7 @@ class SinhalaImeService : InputMethodService() {
         englishWordBuffer.clear()
         lastAutoCorrectOriginal = null
         lastAutoCorrectReplaced = null
+        lastCommittedWord = null
         updatePreviewAndSuggestions()
     }
 
@@ -299,6 +301,7 @@ class SinhalaImeService : InputMethodService() {
         englishWordBuffer.clear()
         lastAutoCorrectOriginal = null
         lastAutoCorrectReplaced = null
+        lastCommittedWord = null
         updatePreviewAndSuggestions()
     }
 
@@ -583,7 +586,7 @@ class SinhalaImeService : InputMethodService() {
                 lastAutoCorrectReplaced = null
                 commitBuffer(applyAutoCorrect = KeyboardPrefs.getAutoCorrect(this))
                 if (englishWordBuffer.isNotEmpty()) {
-                    WordPredictor.learnWord(this, englishWordBuffer.toString())
+                    val enW = englishWordBuffer.toString(); WordPredictor.learnWord(this, enW, prevWord = lastCommittedWord); lastCommittedWord = enW
                     englishWordBuffer.clear()
                 }
                 ic.commitText(" ", 1)
@@ -592,7 +595,7 @@ class SinhalaImeService : InputMethodService() {
             "ENTER" -> {
                 commitBuffer(applyAutoCorrect = KeyboardPrefs.getAutoCorrect(this))
                 if (englishWordBuffer.isNotEmpty()) {
-                    WordPredictor.learnWord(this, englishWordBuffer.toString())
+                    val enW = englishWordBuffer.toString(); WordPredictor.learnWord(this, enW, prevWord = lastCommittedWord); lastCommittedWord = enW
                     englishWordBuffer.clear()
                 }
                 sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
@@ -613,7 +616,7 @@ class SinhalaImeService : InputMethodService() {
                         englishWordBuffer.append(outChar)
                     } else {
                         if (englishWordBuffer.isNotEmpty()) {
-                            WordPredictor.learnWord(this, englishWordBuffer.toString())
+                            val enW = englishWordBuffer.toString(); WordPredictor.learnWord(this, enW, prevWord = lastCommittedWord); lastCommittedWord = enW
                             englishWordBuffer.clear()
                         }
                     }
@@ -641,7 +644,8 @@ class SinhalaImeService : InputMethodService() {
                 }
             }
             ic.commitText(sinhala, 1)
-            WordPredictor.learnWord(this, sinhala)
+            WordPredictor.learnWord(this, sinhala, prevWord = lastCommittedWord)
+            lastCommittedWord = sinhala
             singlishBuffer.clear()
             updatePreviewAndSuggestions()
         }
@@ -660,7 +664,8 @@ class SinhalaImeService : InputMethodService() {
             }
             ic.commitText("$word ", 1)
         }
-        WordPredictor.learnWord(this, word)
+        WordPredictor.learnWord(this, word, weight = 2, prevWord = lastCommittedWord)
+        lastCommittedWord = word
         updatePreviewAndSuggestions()
     }
 
@@ -689,7 +694,7 @@ class SinhalaImeService : InputMethodService() {
         val chipText = Color.parseColor(if (hasBg) "#FFFFFF" else theme.textHex)
 
         val prefix = if (mode == KeyboardMode.SINHALA) sinhalaPreview else englishWordBuffer.toString()
-        val suggestions = WordPredictor.getSuggestions(this, prefix, mode == KeyboardMode.SINHALA)
+        val suggestions = WordPredictor.getSuggestions(this, prefix, mode == KeyboardMode.SINHALA, lastCommittedWord)
 
         for (word in suggestions) {
             val chip = Button(this).apply {

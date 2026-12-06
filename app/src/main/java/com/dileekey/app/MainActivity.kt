@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -92,6 +93,7 @@ fun SetupAndSettingsScreen() {
     var autoCorrect by remember { mutableStateOf(KeyboardPrefs.getAutoCorrect(context)) }
     var showSuggestions by remember { mutableStateOf(KeyboardPrefs.getShowSuggestions(context)) }
 
+    var showSettings by remember { mutableStateOf(false) }
     var pendingCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -119,214 +121,293 @@ fun SetupAndSettingsScreen() {
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(
-            text = "DILEE KEY SETTINGS",
-            color = AccentCyan,
-            fontSize = 23.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
-        Text(
-            text = "සිංග්ලිශ් (Singlish) → සිංහල & English Keyboard",
-            color = TextSub,
-            fontSize = 13.sp
-        )
-
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Button(
-                onClick = { context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
-                modifier = Modifier.weight(1f).height(48.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = BgDark),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("1. Enable", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            }
-
-            Button(
-                onClick = {
-                    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-                    imm.showInputMethodPicker()
-                },
-                modifier = Modifier.weight(1f).height(48.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = BgDark),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(Icons.Default.Keyboard, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("2. Select", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(CardDark)
-                .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(16.dp))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text("KEYBOARD CUSTOMIZATION (LIVE)", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-
-            Text("Keyboard Size (Key Height): ${keyHeight.roundToInt()} dp", color = TextMain, fontSize = 13.sp)
-            Slider(
-                value = keyHeight,
-                onValueChange = {
-                    keyHeight = it
-                    KeyboardPrefs.setKeyHeightDp(context, it.roundToInt())
-                },
-                valueRange = 44f..68f
-            )
-
-            Text("Letter Size: ${fontSize.roundToInt()} sp", color = TextMain, fontSize = 13.sp)
-            Slider(
-                value = fontSize,
-                onValueChange = {
-                    fontSize = it
-                    KeyboardPrefs.setFontSizeSp(context, it)
-                },
-                valueRange = 14f..22f
-            )
-
-            Text("Key Transparency / Brightness (Photo BG): ${keyOpacity.roundToInt()}%", color = TextMain, fontSize = 13.sp)
-            Slider(
-                value = keyOpacity,
-                onValueChange = {
-                    keyOpacity = it
-                    KeyboardPrefs.setKeyOpacityPercent(context, it.roundToInt())
-                },
-                valueRange = 0f..100f
-            )
-
-            Text("Background Photo (Gallery):", color = TextMain, fontSize = 13.sp)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = { photoPicker.launch("image/*") },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = AccentCyan),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Pick & Crop Photo", fontSize = 13.sp)
-                }
-                if (hasBgPhoto) {
-                    OutlinedButton(
-                        onClick = {
-                            KeyboardPrefs.clearBgImage(context)
-                            hasBgPhoto = false
-                        },
-                        shape = RoundedCornerShape(10.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (showSettings) {
+                    IconButton(
+                        onClick = { showSettings = false },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF1E293B))
                     ) {
-                        Text("Remove", color = Color(0xFFF87171), fontSize = 13.sp)
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = AccentCyan)
                     }
+                    Spacer(Modifier.width(10.dp))
                 }
-            }
-
-            Text("Keyboard Theme:", color = TextMain, fontSize = 13.sp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                KeyboardPrefs.themes.forEachIndexed { idx, theme ->
-                    FilterChip(
-                        selected = themeIdx == idx,
-                        onClick = {
-                            themeIdx = idx
-                            KeyboardPrefs.setThemeIndex(context, idx)
-                        },
-                        leadingIcon = {
-                            Box(
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(android.graphics.Color.parseColor(theme.accentHex)))
-                            )
-                        },
-                        label = { Text(theme.name, fontSize = 12.sp) }
+                Column {
+                    Text(
+                        text = if (showSettings) "KEYBOARD SETTINGS" else "DILEE KEY",
+                        color = AccentCyan,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "සිංග්ලිශ් (Singlish) → සිංහල & English Keyboard",
+                        color = TextSub,
+                        fontSize = 12.sp
                     )
                 }
             }
 
-            Text("Font Color (Letters):", color = TextMain, fontSize = 13.sp)
+            if (!showSettings) {
+                IconButton(
+                    onClick = { showSettings = true },
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF1E293B))
+                        .border(1.5.dp, AccentCyan, CircleShape)
+                ) {
+                    Icon(Icons.Default.Settings, contentDescription = "Settings", tint = AccentCyan)
+                }
+            }
+        }
+
+        if (!showSettings) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = { context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = BgDark),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("1. Enable", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+
+                Button(
+                    onClick = {
+                        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                        imm.showInputMethodPicker()
+                    },
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = BgDark),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.Keyboard, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("2. Select", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+
+            OutlinedTextField(
+                value = testText,
+                onValueChange = { testText = it },
+                label = { Text("මෙතන tap කරලා test කරන්න...", color = AccentCyan, fontSize = 12.sp) },
+                modifier = Modifier.fillMaxWidth().height(110.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = AccentCyan,
+                    unfocusedBorderColor = Color(0xFF334155),
+                    focusedTextColor = TextMain,
+                    unfocusedTextColor = TextMain
+                ),
+                shape = RoundedCornerShape(12.dp)
+            )
+
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(CardDark)
+                    .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(16.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                KeyboardPrefs.fontColorOptions.forEach { (name, hex) ->
-                    FilterChip(
-                        selected = fontColorHex == hex,
-                        onClick = {
-                            fontColorHex = hex
-                            KeyboardPrefs.setFontColorHex(context, hex)
-                        },
-                        leadingIcon = if (hex.isNotEmpty()) {
-                            {
+                Text("SINGLISH QUICK GUIDE", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("• kohomadha → කොහොමද  |  indhiyaa → ඉන්දියා", color = TextMain, fontSize = 12.sp)
+                Text("• machang → මචං  |  karunaa → කරුනා", color = TextMain, fontSize = 12.sp)
+                Text("• Shift+a (A) → ඇ / ැ  |  nndh → ඳ  |  nng → ඟ", color = TextMain, fontSize = 12.sp)
+                Text("• Shift+T, D, N, L → ඨ, ඪ, ණ, ළ", color = TextSub, fontSize = 12.sp)
+            }
+
+            Button(
+                onClick = { showSettings = true },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = AccentCyan),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Customize Keyboard (Theme, Photo, Size)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(CardDark)
+                    .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(16.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("KEYBOARD CUSTOMIZATION (LIVE)", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+
+                Text("Keyboard Size (Key Height): ${keyHeight.roundToInt()} dp", color = TextMain, fontSize = 13.sp)
+                Slider(
+                    value = keyHeight,
+                    onValueChange = {
+                        keyHeight = it
+                        KeyboardPrefs.setKeyHeightDp(context, it.roundToInt())
+                    },
+                    valueRange = 44f..68f
+                )
+
+                Text("Letter Size: ${fontSize.roundToInt()} sp", color = TextMain, fontSize = 13.sp)
+                Slider(
+                    value = fontSize,
+                    onValueChange = {
+                        fontSize = it
+                        KeyboardPrefs.setFontSizeSp(context, it)
+                    },
+                    valueRange = 14f..22f
+                )
+
+                Text("Key Transparency / Brightness (Photo BG): ${keyOpacity.roundToInt()}%", color = TextMain, fontSize = 13.sp)
+                Slider(
+                    value = keyOpacity,
+                    onValueChange = {
+                        keyOpacity = it
+                        KeyboardPrefs.setKeyOpacityPercent(context, it.roundToInt())
+                    },
+                    valueRange = 0f..100f
+                )
+
+                Text("Background Photo (Gallery):", color = TextMain, fontSize = 13.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { photoPicker.launch("image/*") },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = AccentCyan),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Pick & Crop Photo", fontSize = 13.sp)
+                    }
+                    if (hasBgPhoto) {
+                        OutlinedButton(
+                            onClick = {
+                                KeyboardPrefs.clearBgImage(context)
+                                hasBgPhoto = false
+                            },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Remove", color = Color(0xFFF87171), fontSize = 13.sp)
+                        }
+                    }
+                }
+
+                Text("Keyboard Theme:", color = TextMain, fontSize = 13.sp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    KeyboardPrefs.themes.forEachIndexed { idx, theme ->
+                        FilterChip(
+                            selected = themeIdx == idx,
+                            onClick = {
+                                themeIdx = idx
+                                KeyboardPrefs.setThemeIndex(context, idx)
+                            },
+                            leadingIcon = {
                                 Box(
                                     modifier = Modifier
                                         .size(14.dp)
                                         .clip(CircleShape)
-                                        .background(Color(android.graphics.Color.parseColor(hex)))
-                                        .border(1.dp, Color.Gray, CircleShape)
+                                        .background(Color(android.graphics.Color.parseColor(theme.accentHex)))
                                 )
-                            }
-                        } else null,
-                        label = { Text(name, fontSize = 12.sp) }
-                    )
+                            },
+                            label = { Text(theme.name, fontSize = 12.sp) }
+                        )
+                    }
+                }
+
+                Text("Font Color (Letters):", color = TextMain, fontSize = 13.sp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    KeyboardPrefs.fontColorOptions.forEach { (name, hex) ->
+                        FilterChip(
+                            selected = fontColorHex == hex,
+                            onClick = {
+                                fontColorHex = hex
+                                KeyboardPrefs.setFontColorHex(context, hex)
+                            },
+                            leadingIcon = if (hex.isNotEmpty()) {
+                                {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(android.graphics.Color.parseColor(hex)))
+                                            .border(1.dp, Color.Gray, CircleShape)
+                                    )
+                                }
+                            } else null,
+                            label = { Text(name, fontSize = 12.sp) }
+                        )
+                    }
+                }
+
+                SettingToggle("Show Number Row (1–0)", showNumRow) {
+                    showNumRow = it
+                    KeyboardPrefs.setShowNumberRow(context, it)
+                }
+                SettingToggle("Vibration on Key Press", vibrate) {
+                    vibrate = it
+                    KeyboardPrefs.setVibrate(context, it)
+                }
+                SettingToggle("Key Click Sound", sound) {
+                    sound = it
+                    KeyboardPrefs.setSound(context, it)
+                }
+                SettingToggle("Word Suggestions (නිතර වචන)", showSuggestions) {
+                    showSuggestions = it
+                    KeyboardPrefs.setShowSuggestions(context, it)
+                }
+                SettingToggle("Sinhala Auto-Correct on Space", autoCorrect) {
+                    autoCorrect = it
+                    KeyboardPrefs.setAutoCorrect(context, it)
+                }
+                OutlinedButton(
+                    onClick = {
+                        WordPredictor.clearLearned(context)
+                        Toast.makeText(context, "Saved word history cleared", Toast.LENGTH_SHORT).show()
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Clear Learned Words", color = TextSub, fontSize = 12.sp)
                 }
             }
 
-            SettingToggle("Show Number Row (1–0)", showNumRow) {
-                showNumRow = it
-                KeyboardPrefs.setShowNumberRow(context, it)
-            }
-            SettingToggle("Vibration on Key Press", vibrate) {
-                vibrate = it
-                KeyboardPrefs.setVibrate(context, it)
-            }
-            SettingToggle("Key Click Sound", sound) {
-                sound = it
-                KeyboardPrefs.setSound(context, it)
-            }
-            SettingToggle("Word Suggestions (නිතර වචන)", showSuggestions) {
-                showSuggestions = it
-                KeyboardPrefs.setShowSuggestions(context, it)
-            }
-            SettingToggle("Sinhala Auto-Correct on Space", autoCorrect) {
-                autoCorrect = it
-                KeyboardPrefs.setAutoCorrect(context, it)
-            }
-            OutlinedButton(
-                onClick = {
-                    WordPredictor.clearLearned(context)
-                    Toast.makeText(context, "Saved word history cleared", Toast.LENGTH_SHORT).show()
-                },
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Clear Learned Words", color = TextSub, fontSize = 12.sp)
-            }
+            OutlinedTextField(
+                value = testText,
+                onValueChange = { testText = it },
+                label = { Text("මෙතන tap කරලා live test කරන්න...") },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp),
+                maxLines = 4
+            )
         }
 
-        OutlinedTextField(
-            value = testText,
-            onValueChange = { testText = it },
-            label = { Text("මෙතන tap කරලා live test කරන්න...") },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp),
-            maxLines = 4
-        )
-    }
+        }
 
     val cropBmp = pendingCropBitmap
     if (cropBmp != null) {

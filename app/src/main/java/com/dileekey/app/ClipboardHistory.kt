@@ -2,11 +2,13 @@ package com.dileekey.app
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import org.json.JSONArray
 
 object ClipboardHistory {
     private const val PREF_NAME = "dilee_clipboard"
     private const val KEY_ITEMS = "items_json"
+    private const val KEY_IGNORED = "ignored_clip"
     private const val MAX_ITEMS = 20
 
     fun getItems(context: Context): List<String> {
@@ -26,15 +28,16 @@ object ClipboardHistory {
     fun addItem(context: Context, text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         val current = getItems(context).toMutableList()
         current.remove(clean)
         current.add(0, clean)
         val trimmed = current.take(MAX_ITEMS)
         val arr = JSONArray()
         for (item in trimmed) arr.put(item)
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .edit()
+        prefs.edit()
             .putString(KEY_ITEMS, arr.toString())
+            .remove(KEY_IGNORED)
             .apply()
     }
 
@@ -44,9 +47,13 @@ object ClipboardHistory {
             if (cm.hasPrimaryClip()) {
                 val clip = cm.primaryClip
                 if (clip != null && clip.itemCount > 0) {
-                    val txt = clip.getItemAt(0).coerceToText(context)?.toString()
+                    val txt = clip.getItemAt(0).coerceToText(context)?.toString()?.trim()
                     if (!txt.isNullOrBlank()) {
-                        addItem(context, txt)
+                        val ignored = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                            .getString(KEY_IGNORED, null)
+                        if (txt != ignored) {
+                            addItem(context, txt)
+                        }
                     }
                 }
             }
@@ -54,20 +61,47 @@ object ClipboardHistory {
     }
 
     fun removeItem(context: Context, text: String) {
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         val current = getItems(context).toMutableList()
         current.remove(text)
         val arr = JSONArray()
         for (item in current) arr.put(item)
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_ITEMS, arr.toString())
-            .apply()
+
+        val editor = prefs.edit().putString(KEY_ITEMS, arr.toString())
+        val sysText = currentSystemClip(context)
+        if (sysText == text.trim()) {
+            editor.putString(KEY_IGNORED, sysText)
+            clearSystemClipSafely(context)
+        }
+        editor.apply()
     }
 
     fun clear(context: Context) {
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_ITEMS, "[]")
-            .apply()
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val editor = prefs.edit().putString(KEY_ITEMS, "[]")
+        val sysText = currentSystemClip(context)
+        if (!sysText.isNullOrBlank()) {
+            editor.putString(KEY_IGNORED, sysText)
+        }
+        clearSystemClipSafely(context)
+        editor.apply()
+    }
+
+    private fun currentSystemClip(context: Context): String? {
+        return runCatching {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
+            if (!cm.hasPrimaryClip()) return null
+            cm.primaryClip?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+        }.getOrNull()
+    }
+
+    private fun clearSystemClipSafely(context: Context) {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.clearPrimaryClip()
+            }
+        }
     }
 }
