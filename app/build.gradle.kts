@@ -140,7 +140,19 @@ android {
         versionName = "2.$runNum"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("dilee_debug.keystore")
+            storePassword = "dileekey123"
+            keyAlias = "dileekey"
+            keyPassword = "dileekey123"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(

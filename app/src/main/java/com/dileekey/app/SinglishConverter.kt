@@ -10,6 +10,7 @@ object SinglishConverter {
         "ae" to "ඇ",
         "ai" to "ඓ",
         "au" to "ඖ",
+        "ou" to "ඖ",
         "ee" to "ඒ",
         "ea" to "ඒ",
         "ii" to "ඊ",
@@ -17,7 +18,8 @@ object SinglishConverter {
         "oo" to "ඕ",
         "oe" to "ඕ",
         "uu" to "ඌ",
-        "Ru" to "ඍ",
+        "Ru" to "ඎ",
+        "R" to "ඍ",
         "a" to "අ",
         "A" to "ඇ",
         "e" to "එ",
@@ -38,6 +40,7 @@ object SinglishConverter {
         "ae" to "ැ",
         "ai" to "ෛ",
         "au" to "ෞ",
+        "ou" to "ෞ",
         "ee" to "ේ",
         "ea" to "ේ",
         "ii" to "ී",
@@ -45,6 +48,7 @@ object SinglishConverter {
         "oo" to "ෝ",
         "oe" to "ෝ",
         "uu" to "ූ",
+        "Ruu" to "ෲ",
         "Ru" to "ෘ",
         "a" to "",
         "A" to "ැ",
@@ -61,32 +65,41 @@ object SinglishConverter {
     private val consonants = listOf(
         "nndh" to "ඳ",
         "nnDh" to "ඳ",
+        "zdh" to "ඳ",
         "nnd" to "ඬ",
         "nnD" to "ඬ",
+        "zd" to "ඬ",
         "nng" to "ඟ",
+        "zg" to "ඟ",
         "mmb" to "ඹ",
         "nnj" to "ඦ",
+        "zj" to "ඦ",
+        "zk" to "ඤ",
+        "zh" to "ඥ",
         "chh" to "ඡ",
         "thh" to "ථ",
-        "ng" to "ං",
-        "sh" to "ශ",
-        "Sh" to "ෂ",
-        "ch" to "ච",
-        "th" to "ත",
+        "dhh" to "ධ",
         "dh" to "ද",
         "Dh" to "ධ",
+        "th" to "ත",
         "Th" to "ථ",
         "kh" to "ඛ",
         "gh" to "ඝ",
         "jh" to "ඣ",
         "ph" to "ඵ",
         "bh" to "භ",
+        "sh" to "ශ",
+        "Sh" to "ෂ",
+        "ch" to "ච",
         "kn" to "ඤ",
         "gn" to "ඥ",
+        "ng" to "ං",
+        "zn" to "ං",
         "k" to "ක",
         "g" to "ග",
         "c" to "ච",
         "j" to "ජ",
+        "J" to "ඣ",
         "t" to "ට",
         "T" to "ඨ",
         "d" to "ඩ",
@@ -95,6 +108,7 @@ object SinglishConverter {
         "N" to "ණ",
         "p" to "ප",
         "b" to "බ",
+        "B" to "ඹ",
         "m" to "ම",
         "y" to "ය",
         "r" to "ර",
@@ -103,18 +117,18 @@ object SinglishConverter {
         "v" to "ව",
         "w" to "ව",
         "s" to "ස",
+        "S" to "ෂ",
         "h" to "හ",
         "f" to "ෆ",
         "x" to "ං",
+        "X" to "ඞ",
         "H" to "ඃ"
     )
 
     private const val HAL = "\u0DCA"
     private const val ZWJ = "\u200D"
 
-    private fun isVowelChar(ch: Char): Boolean {
-        return ch in "aAeEiIoOuU"
-    }
+    private fun isVowelChar(ch: Char): Boolean = ch in "aAeEiIoOuU"
 
     fun toSinhala(input: String): String {
         if (input.isEmpty()) return ""
@@ -130,7 +144,6 @@ object SinglishConverter {
                 continue
             }
 
-            // If "ng" is followed by a vowel (e.g., ganga, mangala), treat as "n" + "g" instead of "ං"
             val consMatch = consonants.firstOrNull { (key, _) ->
                 if (key == "ng" && input.startsWith("ng", i)) {
                     val afterNg = i + 2

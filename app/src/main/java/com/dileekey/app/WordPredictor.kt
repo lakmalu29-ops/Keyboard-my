@@ -3,6 +3,7 @@ package com.dileekey.app
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.min
 
@@ -11,6 +12,8 @@ object WordPredictor {
     private const val KEY_JSON = "freq_map"
     private const val KEY_RECENT = "recent_list"
     private const val KEY_BIGRAM = "bigram_map"
+    private const val PERSONAL_FILE = "personal_words.tsv"
+    private const val MAX_PERSONAL_WORDS = 50_000
 
     private val fallbackSinhalaWords = listOf(
         "මචං", "කොහොමද", "හොඳයි", "ස්තූතියි", "ආයුබෝවන්", "සුභ", "උදෑසනක්", "රාත්‍රියක්",
@@ -127,6 +130,7 @@ object WordPredictor {
     )
 
     private val loaderExecutor = Executors.newSingleThreadExecutor()
+    private val ioExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var dictsLoaded = false
     @Volatile private var dictsLoading = false
 
@@ -145,6 +149,7 @@ object WordPredictor {
         val appCtx = context.applicationContext
         loaderExecutor.execute {
             try {
+                loadFreq(appCtx)
                 loadBundledDictionaries(appCtx)
             } finally {
                 dictsLoaded = true
@@ -214,20 +219,58 @@ object WordPredictor {
         enDict = newEnDict
     }
 
+    @Synchronized
     private fun loadFreq(context: Context): MutableMap<String, Int> {
         cachedFreq?.let { return it }
-        val map = mutableMapOf<String, Int>()
-        val raw = context.getSharedPreferences(DICT_PREF, Context.MODE_PRIVATE).getString(KEY_JSON, "{}") ?: "{}"
-        runCatching {
-            val obj = JSONObject(raw)
-            val keys = obj.keys()
-            while (keys.hasNext()) {
-                val k = keys.next()
-                map[k] = obj.optInt(k, 1)
+        val map = LinkedHashMap<String, Int>(1024)
+        val file = File(context.filesDir, PERSONAL_FILE)
+        if (file.exists()) {
+            runCatching {
+                file.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                    lines.forEach { line ->
+                        val tab = line.indexOf('\t')
+                        if (tab > 0) {
+                            val w = line.substring(0, tab)
+                            val c = line.substring(tab + 1).toIntOrNull() ?: 1
+                            if (w.isNotBlank()) map[w] = c
+                        }
+                    }
+                }
             }
+        } else {
+            // Migrate any legacy SharedPreferences words
+            val raw = context.getSharedPreferences(DICT_PREF, Context.MODE_PRIVATE).getString(KEY_JSON, "{}") ?: "{}"
+            runCatching {
+                val obj = JSONObject(raw)
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    map[k] = obj.optInt(k, 1)
+                }
+            }
+            if (map.isNotEmpty()) savePersonalFileAsync(context, map)
         }
         cachedFreq = map
         return map
+    }
+
+    private fun savePersonalFileAsync(context: Context, map: Map<String, Int>) {
+        val appCtx = context.applicationContext
+        val snapshot = if (map.size > MAX_PERSONAL_WORDS) {
+            map.entries.sortedByDescending { it.value }.take(MAX_PERSONAL_WORDS).map { it.key to it.value }
+        } else {
+            map.entries.map { it.key to it.value }
+        }
+        ioExecutor.execute {
+            runCatching {
+                val file = File(appCtx.filesDir, PERSONAL_FILE)
+                file.bufferedWriter(Charsets.UTF_8).use { writer ->
+                    for ((w, c) in snapshot) {
+                        writer.write("$w\t$c\n")
+                    }
+                }
+            }
+        }
     }
 
     private fun loadRecent(context: Context): MutableList<String> {
@@ -268,18 +311,12 @@ object WordPredictor {
         return map
     }
 
-    private fun saveAllUserStats(context: Context, freq: Map<String, Int>, recent: List<String>, bigrams: Map<String, Map<String, Int>>) {
-        val trimmed = if (freq.size > 500) {
-            freq.entries.sortedByDescending { it.value }.take(500).associate { it.key to it.value }
-        } else freq
-        val obj = JSONObject()
-        for ((k, v) in trimmed) obj.put(k, v)
-
+    private fun saveRecentAndBigrams(context: Context, recent: List<String>, bigrams: Map<String, Map<String, Int>>) {
         val recArr = JSONArray()
         for (r in recent.take(25)) recArr.put(r)
 
         val biObj = JSONObject()
-        for ((prev, nextMap) in bigrams.entries.take(150)) {
+        for ((prev, nextMap) in bigrams.entries.take(200)) {
             val sub = JSONObject()
             for ((nxt, cnt) in nextMap.entries.sortedByDescending { it.value }.take(5)) {
                 sub.put(nxt, cnt)
@@ -289,7 +326,6 @@ object WordPredictor {
 
         context.getSharedPreferences(DICT_PREF, Context.MODE_PRIVATE)
             .edit()
-            .putString(KEY_JSON, obj.toString())
             .putString(KEY_RECENT, recArr.toString())
             .putString(KEY_BIGRAM, biObj.toString())
             .apply()
@@ -313,13 +349,58 @@ object WordPredictor {
             sub[clean] = (sub[clean] ?: 0) + 1
         }
 
-        saveAllUserStats(context, freq, recent, bigrams)
+        savePersonalFileAsync(context, freq)
+        saveRecentAndBigrams(context, recent, bigrams)
+    }
+
+    fun getPersonalWords(context: Context, isSinhala: Boolean): List<Pair<String, Int>> {
+        val freq = loadFreq(context)
+        return freq.entries
+            .filter { if (isSinhala) containsSinhala(it.key) else !containsSinhala(it.key) }
+            .sortedByDescending { it.value }
+            .map { it.key to it.value }
+    }
+
+    fun removePersonalWord(context: Context, word: String) {
+        val freq = loadFreq(context)
+        freq.remove(word)
+        val recent = loadRecent(context)
+        recent.remove(word)
+        savePersonalFileAsync(context, freq)
+        saveRecentAndBigrams(context, recent, loadBigrams(context))
+    }
+
+    fun exportBackupJson(context: Context): String {
+        val freq = loadFreq(context)
+        val obj = JSONObject()
+        for ((w, c) in freq) obj.put(w, c)
+        return obj.toString()
+    }
+
+    fun importBackupJson(context: Context, jsonStr: String): Int {
+        val freq = loadFreq(context)
+        var added = 0
+        runCatching {
+            val obj = JSONObject(jsonStr)
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next().trim()
+                val v = obj.optInt(k, 1).coerceAtLeast(1)
+                if (k.length >= 2) {
+                    freq[k] = maxOf(freq[k] ?: 0, v)
+                    added++
+                }
+            }
+        }
+        if (added > 0) savePersonalFileAsync(context, freq)
+        return added
     }
 
     fun clearLearned(context: Context) {
-        cachedFreq = mutableMapOf()
+        cachedFreq = LinkedHashMap()
         cachedRecent = mutableListOf()
         cachedBigrams = mutableMapOf()
+        File(context.filesDir, PERSONAL_FILE).delete()
         context.getSharedPreferences(DICT_PREF, Context.MODE_PRIVATE).edit().clear().apply()
     }
 
@@ -332,7 +413,6 @@ object WordPredictor {
 
         if (q.isEmpty()) {
             val results = ArrayList<String>(4)
-            // 1. Next-word prediction based on prevWord
             val prevClean = prevWord?.trim()
             if (!prevClean.isNullOrEmpty()) {
                 val nexts = bigrams[prevClean]?.entries
@@ -345,7 +425,6 @@ object WordPredictor {
                     if (!results.contains(n)) results.add(n)
                 }
             }
-            // 2. Recently used words (so suggestions stay dynamic & fresh!)
             for (r in recent) {
                 if (results.size >= 3) break
                 val langOk = if (isSinhala) containsSinhala(r) else !containsSinhala(r)
@@ -353,7 +432,6 @@ object WordPredictor {
                     results.add(r)
                 }
             }
-            // 3. Fallback defaults
             val defaults = if (isSinhala) listOf("කොහොමද", "මචං", "හොඳයි") else listOf("hello", "okay", "thanks")
             for (d in defaults) {
                 if (results.size >= 3) break
@@ -368,12 +446,15 @@ object WordPredictor {
         val qAlt = if (isSinhala && q.endsWith('\u0DCA') && q.length >= 2) q.dropLast(1) else q
         val qPhon = if (isSinhala) phoneticKey(qAlt) else ""
 
-        // Prioritize recently used & high-frequency learned words matching prefix
+        // Match personal saved words immediately (even on 1st character, including vowel variants like අ->ආ/ඇ)
         val learnedMatches = freq.entries
             .filter { (w, _) ->
-                w != q && (w.startsWith(q, ignoreCase = !isSinhala) ||
+                if (w == q) return@filter false
+                if (isSinhala && !containsSinhala(w)) return@filter false
+                if (!isSinhala && containsSinhala(w)) return@filter false
+                w.startsWith(q, ignoreCase = !isSinhala) ||
                     (isSinhala && qAlt != q && w.startsWith(qAlt)) ||
-                    (isSinhala && qPhon.isNotEmpty() && phoneticKey(w).startsWith(qPhon)))
+                    (isSinhala && qPhon.isNotEmpty() && phoneticKey(w).startsWith(qPhon))
             }
             .sortedWith(
                 compareByDescending<Map.Entry<String, Int>> { it.key.startsWith(q, ignoreCase = !isSinhala) }
@@ -421,18 +502,15 @@ object WordPredictor {
         val w = word.trim()
         if (w.length < 2) return w
 
-        // 1. Explicit everyday Sri Lankan typo table
         typoCorrections[w]?.let { return it }
 
         val freq = loadFreq(context)
         if ((freq[w] ?: 0) >= 2) return w
 
-        // Any verified Sinhala word in the 280k dictionary is valid and must NOT be altered
         if (siDict.containsKey(w) || fallbackSinhalaWords.contains(w)) return w
 
         if (w.length < 3) return w
 
-        // 2. Phonetic match in O(1) against verified high-frequency Sinhala words
         val pk = phoneticKey(w)
         val phoneticCands = siPhoneticIndex[pk]
         if (!phoneticCands.isNullOrEmpty()) {
@@ -444,7 +522,6 @@ object WordPredictor {
 
         if (w.length < 4) return w
 
-        // 3. Strict Damerau-Levenshtein == 1 fallback (only high-frequency words with same first phonetic char)
         val firstPhon = phoneticChar(w[0])
         var bestMatch: String? = null
         var bestScore = -1
@@ -535,27 +612,6 @@ object WordPredictor {
                 sb.append("යි")
             } else {
                 sb.append(phoneticChar(ch))
-            }
-        }
-        return sb.toString()
-    }
-
-    private fun looseKey(word: String): String {
-        if (word.isEmpty()) return ""
-        val sb = StringBuilder(word.length)
-        for (i in word.indices) {
-            val ch = word[i]
-            if (ch == '\u200D' || ch == '\u200C' || ch == '\u0DCF') continue
-            if (ch == 'ං') {
-                sb.append("න")
-            } else if (i == word.length - 1 && ch == 'ඉ') {
-                sb.append("ය")
-            } else {
-                val pc = phoneticChar(ch)
-                if (pc == '\u0DCA' || pc == '\u0DD0' || pc == '\u0DD2' || pc == '\u0DD4' || pc == '\u0DD9' || pc == '\u0DDC') {
-                    continue
-                }
-                sb.append(pc)
             }
         }
         return sb.toString()

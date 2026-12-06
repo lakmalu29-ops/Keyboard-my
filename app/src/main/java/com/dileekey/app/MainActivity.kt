@@ -27,6 +27,11 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -93,7 +98,7 @@ fun SetupAndSettingsScreen() {
     var autoCorrect by remember { mutableStateOf(KeyboardPrefs.getAutoCorrect(context)) }
     var showSuggestions by remember { mutableStateOf(KeyboardPrefs.getShowSuggestions(context)) }
 
-    var showSettings by remember { mutableStateOf(false) }
+    var screenMode by remember { mutableStateOf("HOME") }
     var pendingCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -108,6 +113,36 @@ fun SetupAndSettingsScreen() {
                 }
             }.onFailure {
                 Toast.makeText(context, "Could not load photo", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val json = WordPredictor.exportBackupJson(context)
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                }
+                Toast.makeText(context, "Word list backed up!", Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(context, "Backup failed", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val json = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "{}"
+                val count = WordPredictor.importBackupJson(context, json)
+                Toast.makeText(context, "Restored $count words!", Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(context, "Restore failed", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -127,9 +162,9 @@ fun SetupAndSettingsScreen() {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (showSettings) {
+                if (screenMode != "HOME") {
                     IconButton(
-                        onClick = { showSettings = false },
+                        onClick = { screenMode = "HOME" },
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
@@ -141,7 +176,7 @@ fun SetupAndSettingsScreen() {
                 }
                 Column {
                     Text(
-                        text = if (showSettings) "KEYBOARD SETTINGS" else "DILEE KEY",
+                        text = if (screenMode != "HOME") "KEYBOARD SETTINGS" else "DILEE KEY",
                         color = AccentCyan,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -154,9 +189,9 @@ fun SetupAndSettingsScreen() {
                 }
             }
 
-            if (!showSettings) {
+            if (screenMode == "HOME") {
                 IconButton(
-                    onClick = { showSettings = true },
+                    onClick = { screenMode = "SETTINGS" },
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
@@ -168,7 +203,7 @@ fun SetupAndSettingsScreen() {
             }
         }
 
-        if (!showSettings) {
+        if (screenMode == "HOME") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -213,32 +248,50 @@ fun SetupAndSettingsScreen() {
                 shape = RoundedCornerShape(12.dp)
             )
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(CardDark)
-                    .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(16.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("SINGLISH QUICK GUIDE", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                Text("• kohomadha → කොහොමද  |  indhiyaa → ඉන්දියා", color = TextMain, fontSize = 12.sp)
-                Text("• machang → මචං  |  karunaa → කරුනා", color = TextMain, fontSize = 12.sp)
-                Text("• Shift+a (A) → ඇ / ැ  |  nndh → ඳ  |  nng → ඟ", color = TextMain, fontSize = 12.sp)
-                Text("• Shift+T, D, N, L → ඨ, ඪ, ණ, ළ", color = TextSub, fontSize = 12.sp)
+                Button(
+                    onClick = { screenMode = "WORDS" },
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = AccentCyan),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.List, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Word List", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+
+                Button(
+                    onClick = { screenMode = "GUIDE" },
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = AccentGreen),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.Book, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("අකුරු සුවිය", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
             }
 
             Button(
-                onClick = { showSettings = true },
+                onClick = { screenMode = "SETTINGS" },
                 modifier = Modifier.fillMaxWidth().height(48.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = AccentCyan),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = TextMain),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Customize Keyboard (Theme, Photo, Size)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
+        } else if (screenMode == "WORDS") {
+            PersonalWordListSection(
+                onBackup = { exportBackupLauncher.launch("dileekey_words_backup.json") },
+                onRestore = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) }
+            )
+        } else if (screenMode == "GUIDE") {
+            SuwiyaGuideSection()
         } else {
             Column(
                 modifier = Modifier
@@ -548,5 +601,220 @@ fun SettingToggle(title: String, checked: Boolean, onCheckedChange: (Boolean) ->
     ) {
         Text(title, color = TextMain, fontSize = 13.sp)
         Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+
+@Composable
+fun PersonalWordListSection(
+    onBackup: () -> Unit,
+    onRestore: () -> Unit
+) {
+    val context = LocalContext.current
+    var selectedTab by remember { mutableStateOf(0) } // 0 = Sinhala, 1 = English
+    var searchQuery by remember { mutableStateOf("") }
+    var refreshTick by remember { mutableStateOf(0) }
+
+    val siWords = remember(refreshTick) { WordPredictor.getPersonalWords(context, isSinhala = true) }
+    val enWords = remember(refreshTick) { WordPredictor.getPersonalWords(context, isSinhala = false) }
+    val activeList = if (selectedTab == 0) siWords else enWords
+    val filtered = remember(activeList, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) activeList else activeList.filter { it.first.contains(q, ignoreCase = true) }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(CardDark)
+            .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(16.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Backup & Restore Personal Words", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = onBackup,
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = AccentCyan),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("Backup (.json)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            Button(
+                onClick = onRestore,
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = AccentGreen),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("Restore", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = selectedTab == 0,
+                onClick = { selectedTab = 0 },
+                modifier = Modifier.weight(1f),
+                label = { Text("Sinhala (${siWords.size})", fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+            )
+            FilterChip(
+                selected = selectedTab == 1,
+                onClick = { selectedTab = 1 },
+                modifier = Modifier.weight(1f),
+                label = { Text("English (${enWords.size})", fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+            )
+        }
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = AccentCyan) },
+            label = { Text("වචන සොයන්න (Search)...", color = TextSub, fontSize = 12.sp) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = AccentCyan,
+                unfocusedBorderColor = Color(0xFF334155),
+                focusedTextColor = TextMain,
+                unfocusedTextColor = TextMain
+            ),
+            shape = RoundedCornerShape(10.dp)
+        )
+
+        if (filtered.isEmpty()) {
+            Text(
+                text = "තවම save වුණු වචන නැහැ. Keyboard එකෙන් ටයිප් කරද්දී වචන ඉබේම save වෙනවා.",
+                color = TextSub,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(vertical = 12.dp)
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                filtered.take(200).forEach { (word, count) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF0F172A))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(word, color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text("Used: $count", color = TextSub, fontSize = 11.sp)
+                        }
+                        IconButton(
+                            onClick = {
+                                WordPredictor.removePersonalWord(context, word)
+                                refreshTick++
+                            },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFF87171), modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SuwiyaGuideSection() {
+    val sections = listOf(
+        "අ, ආ, ඇ, ඈ, ඉ, ඊ, උ, ඌ, ඍ, ඎ, එ, ඒ, ඓ, ඔ, ඕ, ඖ" to listOf(
+            "අ" to "a", "ආ" to "aa", "ඇ" to "A", "ඈ" to "Aa, AA",
+            "ඉ" to "i", "ඊ" to "ii", "උ" to "u", "ඌ" to "uu",
+            "ඍ" to "R", "ඎ" to "Ru", "එ" to "e", "ඒ" to "ee",
+            "ඓ" to "ai", "ඔ" to "o", "ඕ" to "oo", "ඖ" to "au, ou"
+        ),
+        "ක, ග, ච, ජ, ට, ඩ, ත, ද, න, ණ, ප, බ, ම, ය, ර, ල, ළ, ව, ස, ශ, ෂ, හ, ෆ" to listOf(
+            "ක" to "ka", "ග" to "ga", "ච" to "cha", "ජ" to "ja",
+            "ට" to "ta", "ඩ" to "da", "ත" to "tha", "ද" to "dha",
+            "න" to "na", "ණ" to "Na", "ප" to "pa", "බ" to "ba",
+            "ම" to "ma", "ය" to "ya", "ර" to "ra", "ල" to "la",
+            "ළ" to "La", "ව" to "wa, va", "ස" to "sa", "ශ" to "sha",
+            "ෂ" to "Sa, Sha", "හ" to "ha", "ෆ" to "fa"
+        ),
+        "ඛ, ඝ, ඡ, ඣ, ඨ, ඪ, ථ, ධ, ඵ, භ" to listOf(
+            "ඛ" to "kha", "ඝ" to "gha", "ඡ" to "chha", "ඣ" to "Ja, jha",
+            "ඨ" to "Ta", "ඪ" to "Da", "ථ" to "thha, Th", "ධ" to "dhha, Dh",
+            "ඵ" to "pha", "භ" to "bha"
+        ),
+        "ඟ, ඦ, ඬ, ඳ, ඤ, ඥ, ඹ, ළු" to listOf(
+            "ඟ" to "zga, nng", "ඦ" to "zja, nnj", "ඬ" to "zda, nnd", "ඳ" to "zdha, nndh",
+            "ඤ" to "zka, kn", "ඥ" to "zha, gn", "ඹ" to "Ba, mmb", "ළු" to "Lu"
+        ),
+        "ක, කා, කැ, කෑ, කි, කී, කු, කූ, කෘ, කෲ, කෙ, කේ, කෛ, කො, කෝ, කෞ, කඃ, කං, ක්‍ය, ක්‍ර" to listOf(
+            "ක" to "ka", "කා" to "kaa", "කැ" to "kA", "කෑ" to "kAa, kAA",
+            "කි" to "ki", "කී" to "kii", "කු" to "ku", "කූ" to "kuu",
+            "කෘ" to "kRu", "කෲ" to "kRuu", "කෙ" to "ke", "කේ" to "kee",
+            "කෛ" to "kai", "කො" to "ko", "කෝ" to "koo", "කෞ" to "kau",
+            "කඃ" to "kaH", "කං" to "kax, kazn", "කඞ" to "kaX",
+            "ක්‍ය" to "kya", "ක්‍ර" to "kra"
+        )
+    )
+
+    var expandedIdx by remember { mutableStateOf(0) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(CardDark)
+            .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(16.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text("ශබ්දානුකූල අකුරු සුවිය", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text("යතුරු කළ යුතු ආකාරය දැනගැනීමට අවශ්‍ය අකුරු පේළිය තෝරන්න.", color = TextSub, fontSize = 12.sp)
+
+        sections.forEachIndexed { idx, (title, rows) ->
+            val isOpen = expandedIdx == idx
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF0F172A))
+                    .border(1.dp, if (isOpen) AccentCyan else Color(0xFF1E293B), RoundedCornerShape(10.dp))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { expandedIdx = if (isOpen) -1 else idx }
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(title, color = TextMain, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Text(if (isOpen) "▲" else "▼", color = AccentCyan, fontSize = 12.sp)
+                }
+
+                if (isOpen) {
+                    Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) {
+                        rows.forEach { (si, en) ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(si, color = AccentCyan, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.4f))
+                                Text(en, color = TextMain, fontSize = 14.sp, modifier = Modifier.weight(0.6f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
