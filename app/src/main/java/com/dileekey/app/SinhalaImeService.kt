@@ -12,6 +12,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -34,6 +35,7 @@ class SinhalaImeService : InputMethodService() {
     private var mode = KeyboardMode.SINHALA
     private var isShift = false
     private val singlishBuffer = StringBuilder()
+    private val englishWordBuffer = StringBuilder()
 
     private lateinit var rootFrame: FrameLayout
     private lateinit var bgImageView: ImageView
@@ -42,6 +44,7 @@ class SinhalaImeService : InputMethodService() {
     private lateinit var previewText: TextView
     private lateinit var modeBadge: Button
     private lateinit var settingsBtn: Button
+    private lateinit var suggestionStrip: LinearLayout
     private lateinit var keysContainer: LinearLayout
 
     private val repeatHandler = Handler(Looper.getMainLooper())
@@ -57,7 +60,10 @@ class SinhalaImeService : InputMethodService() {
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         if (::keysContainer.isInitialized) {
-            rootLayout.post { renderKeys() }
+            rootLayout.post {
+                renderKeys()
+                updatePreviewAndSuggestions()
+            }
         }
     }
 
@@ -97,19 +103,13 @@ class SinhalaImeService : InputMethodService() {
         bgImageView = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             adjustViewBounds = false
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                0
-            )
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0)
             visibility = View.GONE
         }
 
         bgDimView = View(this).apply {
             setBackgroundColor(Color.parseColor("#55000000"))
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                0
-            )
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0)
             visibility = View.GONE
         }
 
@@ -132,14 +132,15 @@ class SinhalaImeService : InputMethodService() {
             }
         }
 
+        // Top Bar: Live Preview + Mode Badge + Settings Icon
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(2), dp(6), dp(6))
+            setPadding(dp(8), dp(2), dp(6), dp(4))
         }
 
         previewText = TextView(this).apply {
-            textSize = 15f
+            textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
             text = "සිංග්ලිශ් (Singlish Ready)"
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -152,10 +153,8 @@ class SinhalaImeService : InputMethodService() {
             setPadding(dp(12), dp(4), dp(12), dp(4))
             minHeight = 0
             minimumHeight = 0
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                dp(34)
-            ).apply { setMargins(0, 0, dp(6), 0) }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32))
+                .apply { setMargins(0, 0, dp(6), 0) }
             setOnClickListener { toggleLanguage() }
         }
 
@@ -168,7 +167,7 @@ class SinhalaImeService : InputMethodService() {
             minimumWidth = 0
             minHeight = 0
             minimumHeight = 0
-            layoutParams = LinearLayout.LayoutParams(dp(36), dp(34))
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(32))
             setOnClickListener { openSettings() }
         }
 
@@ -176,6 +175,14 @@ class SinhalaImeService : InputMethodService() {
         topBar.addView(modeBadge)
         topBar.addView(settingsBtn)
         rootLayout.addView(topBar)
+
+        // Word Suggestion Strip
+        suggestionStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(2), dp(4), dp(4))
+        }
+        rootLayout.addView(suggestionStrip)
 
         keysContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -185,14 +192,8 @@ class SinhalaImeService : InputMethodService() {
         rootLayout.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
             val h = (bottom - top).coerceAtLeast(0)
             if (bgImageView.layoutParams.height != h) {
-                bgImageView.layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    h
-                )
-                bgDimView.layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    h
-                )
+                bgImageView.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, h)
+                bgDimView.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, h)
             }
         }
 
@@ -201,19 +202,21 @@ class SinhalaImeService : InputMethodService() {
         rootFrame.addView(rootLayout)
 
         renderKeys()
+        updatePreviewAndSuggestions()
         return rootFrame
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         renderKeys()
-        updatePreview()
+        updatePreviewAndSuggestions()
     }
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         singlishBuffer.clear()
-        updatePreview()
+        englishWordBuffer.clear()
+        updatePreviewAndSuggestions()
     }
 
     override fun onFinishInput() {
@@ -221,7 +224,8 @@ class SinhalaImeService : InputMethodService() {
         isDeleting = false
         repeatHandler.removeCallbacks(deleteRunnable)
         singlishBuffer.clear()
-        updatePreview()
+        englishWordBuffer.clear()
+        updatePreviewAndSuggestions()
     }
 
     private fun openSettings() {
@@ -232,11 +236,12 @@ class SinhalaImeService : InputMethodService() {
     }
 
     private fun toggleLanguage() {
-        commitBuffer()
+        commitBuffer(applyAutoCorrect = false)
+        englishWordBuffer.clear()
         mode = if (mode == KeyboardMode.SINHALA) KeyboardMode.ENGLISH else KeyboardMode.SINHALA
         isShift = false
         renderKeys()
-        updatePreview()
+        updatePreviewAndSuggestions()
     }
 
     private fun applyNavBarTheme(bgColorInt: Int, isLightTheme: Boolean) {
@@ -437,9 +442,13 @@ class SinhalaImeService : InputMethodService() {
             } else {
                 ic.setComposingText(SinglishConverter.toSinhala(singlishBuffer.toString()), 1)
             }
-            updatePreview()
+            updatePreviewAndSuggestions()
         } else {
+            if (englishWordBuffer.isNotEmpty()) {
+                englishWordBuffer.deleteCharAt(englishWordBuffer.length - 1)
+            }
             ic.deleteSurroundingText(1, 0)
+            updatePreviewAndSuggestions()
         }
     }
 
@@ -451,23 +460,36 @@ class SinhalaImeService : InputMethodService() {
                 renderKeys()
             }
             "?123" -> {
-                commitBuffer()
+                commitBuffer(applyAutoCorrect = false)
+                englishWordBuffer.clear()
                 mode = KeyboardMode.SYMBOLS
                 renderKeys()
+                updatePreviewAndSuggestions()
             }
             "ABC" -> {
                 mode = KeyboardMode.SINHALA
                 renderKeys()
+                updatePreviewAndSuggestions()
             }
             "LANG" -> toggleLanguage()
             "DEL" -> performBackspace()
             "SPACE" -> {
-                commitBuffer()
+                commitBuffer(applyAutoCorrect = KeyboardPrefs.getAutoCorrect(this))
+                if (englishWordBuffer.isNotEmpty()) {
+                    WordPredictor.learnWord(this, englishWordBuffer.toString())
+                    englishWordBuffer.clear()
+                }
                 ic.commitText(" ", 1)
+                updatePreviewAndSuggestions()
             }
             "ENTER" -> {
-                commitBuffer()
+                commitBuffer(applyAutoCorrect = false)
+                if (englishWordBuffer.isNotEmpty()) {
+                    WordPredictor.learnWord(this, englishWordBuffer.toString())
+                    englishWordBuffer.clear()
+                }
                 sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+                updatePreviewAndSuggestions()
             }
             else -> {
                 val outChar = if (isShift && mode != KeyboardMode.SYMBOLS) key.uppercase() else key
@@ -475,10 +497,19 @@ class SinhalaImeService : InputMethodService() {
                     singlishBuffer.append(outChar)
                     val sinhala = SinglishConverter.toSinhala(singlishBuffer.toString())
                     ic.setComposingText(sinhala, 1)
-                    updatePreview()
+                    updatePreviewAndSuggestions()
                 } else {
-                    commitBuffer()
+                    commitBuffer(applyAutoCorrect = false)
+                    if (mode == KeyboardMode.ENGLISH && outChar.length == 1 && outChar[0].isLetter()) {
+                        englishWordBuffer.append(outChar)
+                    } else {
+                        if (englishWordBuffer.isNotEmpty()) {
+                            WordPredictor.learnWord(this, englishWordBuffer.toString())
+                            englishWordBuffer.clear()
+                        }
+                    }
                     ic.commitText(outChar, 1)
+                    updatePreviewAndSuggestions()
                 }
                 if (isShift) {
                     isShift = false
@@ -488,23 +519,85 @@ class SinhalaImeService : InputMethodService() {
         }
     }
 
-    private fun commitBuffer() {
+    private fun commitBuffer(applyAutoCorrect: Boolean) {
         val ic = currentInputConnection ?: return
         if (singlishBuffer.isNotEmpty()) {
-            val sinhala = SinglishConverter.toSinhala(singlishBuffer.toString())
+            var sinhala = SinglishConverter.toSinhala(singlishBuffer.toString())
+            if (applyAutoCorrect) {
+                sinhala = WordPredictor.autoCorrectSinhala(this, sinhala)
+            }
             ic.commitText(sinhala, 1)
+            WordPredictor.learnWord(this, sinhala)
             singlishBuffer.clear()
-            updatePreview()
+            updatePreviewAndSuggestions()
         }
     }
 
-    private fun updatePreview() {
-        if (!::previewText.isInitialized) return
+    private fun applySuggestion(word: String) {
+        val ic = currentInputConnection ?: return
+        if (mode == KeyboardMode.SINHALA) {
+            singlishBuffer.clear()
+            ic.setComposingText("", 1)
+            ic.commitText("$word ", 1)
+        } else {
+            if (englishWordBuffer.isNotEmpty()) {
+                ic.deleteSurroundingText(englishWordBuffer.length, 0)
+                englishWordBuffer.clear()
+            }
+            ic.commitText("$word ", 1)
+        }
+        WordPredictor.learnWord(this, word)
+        updatePreviewAndSuggestions()
+    }
+
+    private fun updatePreviewAndSuggestions() {
+        if (!::previewText.isInitialized || !::suggestionStrip.isInitialized) return
+
+        val sinhalaPreview = if (singlishBuffer.isNotEmpty()) SinglishConverter.toSinhala(singlishBuffer.toString()) else ""
         previewText.text = when {
             mode == KeyboardMode.ENGLISH -> "English Mode"
             mode == KeyboardMode.SYMBOLS -> "Symbols"
-            singlishBuffer.isNotEmpty() -> "$singlishBuffer → ${SinglishConverter.toSinhala(singlishBuffer.toString())}"
+            singlishBuffer.isNotEmpty() -> "$singlishBuffer → $sinhalaPreview"
             else -> "සිංග්ලිශ් (Singlish Ready)"
+        }
+
+        suggestionStrip.removeAllViews()
+        if (!KeyboardPrefs.getShowSuggestions(this) || mode == KeyboardMode.SYMBOLS) {
+            suggestionStrip.visibility = View.GONE
+            return
+        }
+        suggestionStrip.visibility = View.VISIBLE
+
+        val theme = KeyboardPrefs.themes[KeyboardPrefs.getThemeIndex(this)]
+        val bgFile = KeyboardPrefs.getBgImageFile(this)
+        val hasBg = bgFile.exists() && bgFile.length() > 0L
+        val chipBg = if (hasBg) Color.parseColor("#AA111827") else Color.parseColor(theme.specialKeyHex)
+        val chipText = Color.parseColor(if (hasBg) "#FFFFFF" else theme.textHex)
+
+        val prefix = if (mode == KeyboardMode.SINHALA) sinhalaPreview else englishWordBuffer.toString()
+        val suggestions = WordPredictor.getSuggestions(this, prefix, mode == KeyboardMode.SINHALA)
+
+        for (word in suggestions) {
+            val chip = Button(this).apply {
+                text = word
+                isAllCaps = false
+                textSize = 13f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setTextColor(chipText)
+                background = pillDrawable(chipBg)
+                setPadding(dp(8), dp(2), dp(8), dp(2))
+                minHeight = 0
+                minimumHeight = 0
+                layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply {
+                    setMargins(dp(3), 0, dp(3), 0)
+                }
+                setOnClickListener {
+                    feedback(it)
+                    applySuggestion(word)
+                }
+            }
+            suggestionStrip.addView(chip)
         }
     }
 

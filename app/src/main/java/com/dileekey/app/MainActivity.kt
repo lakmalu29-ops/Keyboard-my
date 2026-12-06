@@ -88,6 +88,8 @@ fun SetupAndSettingsScreen() {
     var showNumRow by remember { mutableStateOf(KeyboardPrefs.getShowNumberRow(context)) }
     var vibrate by remember { mutableStateOf(KeyboardPrefs.getVibrate(context)) }
     var sound by remember { mutableStateOf(KeyboardPrefs.getSound(context)) }
+    var autoCorrect by remember { mutableStateOf(KeyboardPrefs.getAutoCorrect(context)) }
+    var showSuggestions by remember { mutableStateOf(KeyboardPrefs.getShowSuggestions(context)) }
 
     var pendingCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
@@ -285,6 +287,24 @@ fun SetupAndSettingsScreen() {
             SettingToggle("Key Click Sound", sound) {
                 sound = it
                 KeyboardPrefs.setSound(context, it)
+            }
+            SettingToggle("Word Suggestions (නිතර වචන)", showSuggestions) {
+                showSuggestions = it
+                KeyboardPrefs.setShowSuggestions(context, it)
+            }
+            SettingToggle("Sinhala Auto-Correct on Space", autoCorrect) {
+                autoCorrect = it
+                KeyboardPrefs.setAutoCorrect(context, it)
+            }
+            OutlinedButton(
+                onClick = {
+                    WordPredictor.clearLearned(context)
+                    Toast.makeText(context, "Saved word history cleared", Toast.LENGTH_SHORT).show()
+                },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Clear Learned Words", color = TextSub, fontSize = 12.sp)
             }
         }
 

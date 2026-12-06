@@ -85,6 +85,21 @@ object KeyboardPrefs {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("sound", enabled).apply()
     }
 
+
+    fun getAutoCorrect(context: Context): Boolean =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getBoolean("auto_correct", true)
+
+    fun setAutoCorrect(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("auto_correct", enabled).apply()
+    }
+
+    fun getShowSuggestions(context: Context): Boolean =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getBoolean("show_suggestions", true)
+
+    fun setShowSuggestions(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("show_suggestions", enabled).apply()
+    }
+
     fun getBgImageFile(context: Context): File = File(context.filesDir, "kb_bg.jpg")
 
     fun notifyBgImageChanged(context: Context) {
