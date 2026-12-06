@@ -2,16 +2,19 @@ package com.dileekey.app
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
+import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.LinearLayout
@@ -31,6 +34,15 @@ class SinhalaImeService : InputMethodService() {
     private lateinit var settingsBtn: Button
     private lateinit var keysContainer: LinearLayout
 
+    // Strong reference so GC never collects the live-update listener
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        if (::keysContainer.isInitialized) {
+            rootLayout.post {
+                renderKeys()
+            }
+        }
+    }
+
     private val numberRow = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
 
     private val qwertyRows = listOf(
@@ -47,10 +59,22 @@ class SinhalaImeService : InputMethodService() {
         listOf("ABC", "LANG", ",", "SPACE", ".", "ENTER")
     )
 
+    override fun onCreate() {
+        super.onCreate()
+        getSharedPreferences("dilee_key_prefs", Context.MODE_PRIVATE)
+            .registerOnSharedPreferenceChangeListener(prefListener)
+    }
+
+    override fun onDestroy() {
+        getSharedPreferences("dilee_key_prefs", Context.MODE_PRIVATE)
+            .unregisterOnSharedPreferenceChangeListener(prefListener)
+        super.onDestroy()
+    }
+
     override fun onCreateInputView(): View {
         rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(6), dp(4), dp(22))
+            setPadding(dp(4), dp(6), dp(4), dp(8))
         }
 
         val topBar = LinearLayout(this).apply {
@@ -140,16 +164,42 @@ class SinhalaImeService : InputMethodService() {
         updatePreview()
     }
 
+    private fun applyNavBarTheme(bgColorInt: Int, isLightTheme: Boolean) {
+        val win = window?.window ?: return
+        win.navigationBarColor = bgColorInt
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val controller = win.insetsController
+            if (controller != null) {
+                val mask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                controller.setSystemBarsAppearance(if (isLightTheme) mask else 0, mask)
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            @Suppress("DEPRECATION")
+            val flags = win.decorView.systemUiVisibility
+            @Suppress("DEPRECATION")
+            win.decorView.systemUiVisibility = if (isLightTheme) {
+                flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            } else {
+                flags and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+            }
+        }
+    }
+
     private fun renderKeys() {
         if (!::keysContainer.isInitialized) return
         keysContainer.removeAllViews()
 
-        val theme = KeyboardPrefs.themes[KeyboardPrefs.getThemeIndex(this)]
+        val themeIdx = KeyboardPrefs.getThemeIndex(this)
+        val theme = KeyboardPrefs.themes[themeIdx]
+        val isLightTheme = (theme.name == "Light Clean")
         val keyHeightDp = KeyboardPrefs.getKeyHeightDp(this)
         val fontSizeSp = KeyboardPrefs.getFontSizeSp(this)
         val showNumberRow = KeyboardPrefs.getShowNumberRow(this)
 
-        rootLayout.setBackgroundColor(Color.parseColor(theme.bgHex))
+        val bgColorInt = Color.parseColor(theme.bgHex)
+        rootLayout.setBackgroundColor(bgColorInt)
+        applyNavBarTheme(bgColorInt, isLightTheme)
+
         previewText.setTextColor(Color.parseColor(theme.accentHex))
         modeBadge.setTextColor(Color.parseColor("#0B1120"))
         modeBadge.background = pillDrawable(theme.accentHex)
