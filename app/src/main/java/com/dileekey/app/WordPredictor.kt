@@ -159,7 +159,7 @@ object WordPredictor {
         }
 
         siDict = newSiDict
-        siTopList = newSiDict.keys.take(15_000)
+        siTopList = newSiDict.keys.take(25_000)
         siPhoneticIndex = newPhonetic
         enDict = newEnDict
     }
@@ -222,9 +222,19 @@ object WordPredictor {
         val results = ArrayList<String>(4)
         results.add(q)
 
+        val qAlt = if (isSinhala && q.endsWith('\u0DCA') && q.length >= 2) q.dropLast(1) else q
+        val qPhon = if (isSinhala) phoneticKey(qAlt) else ""
+
         val learnedMatches = freq.entries
-            .filter { it.key.startsWith(q, ignoreCase = !isSinhala) && it.key != q }
-            .sortedByDescending { it.value }
+            .filter { (w, _) ->
+                w != q && (w.startsWith(q, ignoreCase = !isSinhala) ||
+                    (isSinhala && qAlt != q && w.startsWith(qAlt)) ||
+                    (isSinhala && qPhon.isNotEmpty() && phoneticKey(w).startsWith(qPhon)))
+            }
+            .sortedWith(
+                compareByDescending<Map.Entry<String, Int>> { it.key.startsWith(q, ignoreCase = !isSinhala) }
+                    .thenByDescending { it.value }
+            )
             .map { it.key }
         for (m in learnedMatches) {
             if (results.size >= 3) break
@@ -246,12 +256,14 @@ object WordPredictor {
             }
             var scanned = 0
             for (w in corpus) {
-                if (w.startsWith(q, ignoreCase = !isSinhala) && w != q && !results.contains(w)) {
+                val match = w != q && (w.startsWith(q, ignoreCase = !isSinhala) ||
+                    (isSinhala && qAlt != q && w.startsWith(qAlt)))
+                if (match && !results.contains(w)) {
                     results.add(w)
                     if (results.size >= 3) break
                 }
                 scanned++
-                if (scanned >= 40_000) break
+                if (scanned >= 50_000) break
             }
         }
 
@@ -333,10 +345,8 @@ object WordPredictor {
 
     private fun phoneticChar(ch: Char): Char {
         return when (ch) {
-            'ධ', 'ඳ' -> 'ද'
-            'ථ' -> 'ත'
-            'ඨ' -> 'ට'
-            'ඪ', 'ඬ' -> 'ඩ'
+            'ධ', 'ඳ', 'ඩ', 'ඪ', 'ඬ' -> 'ද'
+            'ථ', 'ට', 'ඨ' -> 'ත'
             'ණ', 'ඤ', 'ඥ' -> 'න'
             'ළ' -> 'ල'
             'ශ', 'ෂ' -> 'ස'

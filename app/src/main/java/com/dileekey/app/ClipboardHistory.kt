@@ -53,6 +53,17 @@ object ClipboardHistory {
         }
     }
 
+    fun removeItem(context: Context, text: String) {
+        val current = getItems(context).toMutableList()
+        current.remove(text)
+        val arr = JSONArray()
+        for (item in current) arr.put(item)
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_ITEMS, arr.toString())
+            .apply()
+    }
+
     fun clear(context: Context) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .edit()

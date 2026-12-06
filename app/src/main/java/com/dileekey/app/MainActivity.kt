@@ -82,6 +82,7 @@ fun SetupAndSettingsScreen() {
 
     var keyHeight by remember { mutableStateOf(KeyboardPrefs.getKeyHeightDp(context).toFloat()) }
     var fontSize by remember { mutableStateOf(KeyboardPrefs.getFontSizeSp(context)) }
+    var keyOpacity by remember { mutableStateOf(KeyboardPrefs.getKeyOpacityPercent(context).toFloat()) }
     var themeIdx by remember { mutableStateOf(KeyboardPrefs.getThemeIndex(context)) }
     var fontColorHex by remember { mutableStateOf(KeyboardPrefs.getFontColorHex(context)) }
     var hasBgPhoto by remember { mutableStateOf(KeyboardPrefs.getBgImageFile(context).exists()) }
@@ -189,6 +190,16 @@ fun SetupAndSettingsScreen() {
                     KeyboardPrefs.setFontSizeSp(context, it)
                 },
                 valueRange = 14f..22f
+            )
+
+            Text("Key Transparency / Brightness (Photo BG): ${keyOpacity.roundToInt()}%", color = TextMain, fontSize = 13.sp)
+            Slider(
+                value = keyOpacity,
+                onValueChange = {
+                    keyOpacity = it
+                    KeyboardPrefs.setKeyOpacityPercent(context, it.roundToInt())
+                },
+                valueRange = 0f..100f
             )
 
             Text("Background Photo (Gallery):", color = TextMain, fontSize = 13.sp)

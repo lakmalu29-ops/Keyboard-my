@@ -25,6 +25,7 @@ import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -357,6 +358,9 @@ class SinhalaImeService : InputMethodService() {
         if (hasBgPhoto) {
             val bmp = BitmapFactory.decodeFile(bgFile.absolutePath)
             if (bmp != null) {
+                val opacityPct = KeyboardPrefs.getKeyOpacityPercent(this)
+                val dimAlpha = (opacityPct * 0.9f).toInt().coerceIn(0, 120)
+                bgDimView.setBackgroundColor(Color.argb(dimAlpha, 0, 0, 0))
                 bgImageView.setImageBitmap(bmp)
                 bgImageView.visibility = View.VISIBLE
                 bgDimView.visibility = View.VISIBLE
@@ -438,9 +442,12 @@ class SinhalaImeService : InputMethodService() {
                 }
 
                 val isSpecial = key in setOf("SHIFT", "DEL", "?123", "ABC", "LANG", "ENTER")
+                val opacityPct = KeyboardPrefs.getKeyOpacityPercent(this)
+                val keyAlpha = (opacityPct * 255 / 100).coerceIn(0, 255)
+                val specialAlpha = (keyAlpha + 25).coerceIn(0, 255)
                 val keyBgInt = when {
                     key == "ENTER" -> Color.parseColor(theme.accentHex)
-                    hasBgPhoto -> Color.parseColor(if (isSpecial) "#AA0F172A" else "#991E293B")
+                    hasBgPhoto -> if (isSpecial) Color.argb(specialAlpha, 15, 23, 42) else Color.argb(keyAlpha, 30, 41, 59)
                     isSpecial -> Color.parseColor(theme.specialKeyHex)
                     else -> Color.parseColor(theme.keyHex)
                 }
@@ -716,36 +723,98 @@ class SinhalaImeService : InputMethodService() {
     ) {
         val categories = listOf(
             "😀" to listOf(
-                "😀", "😂", "🤣", "😊", "😍", "🥰", "😘",
-                "😎", "🤩", "🥳", "😅", "😭", "😢", "😡",
-                "🤯", "😱", "🤔", "🤗", "😴", "🤤", "😇",
-                "🥺", "😜", "🤪", "😏", "😒", "🙄", "😬"
+                "😀", "😃", "😄", "😁", "😆", "😅", "🤣",
+                "😂", "🙂", "🙃", "😉", "😊", "😇", "🥰",
+                "😍", "🤩", "😘", "😗", "😚", "😙", "😋",
+                "😛", "😜", "🤪", "😝", "🤑", "🤗", "🤭",
+                "🤫", "🤔", "🤐", "🤨", "😐", "😑", "😶",
+                "😏", "😒", "🙄", "😬", "🤥", "😌", "😔",
+                "😪", "🤤", "😴", "😷", "🤒", "🤕", "🤢",
+                "🤮", "🤧", "🥵", "🥶", "🥴", "😵", "🤯",
+                "🤠", "🥳", "😎", "🤓", "🧐", "😕", "😟",
+                "🙁", "☹️", "😮", "😯", "😲", "😳", "🥺",
+                "😦", "😧", "😨", "😰", "😥", "😢", "😭",
+                "😱", "😖", "😣", "😞", "😓", "😩", "😫",
+                "🥱", "😤", "😡", "😠", "🤬", "😈", "👿"
+            ),
+            "👋" to listOf(
+                "👋", "🤚", "🖐️", "✋", "🖖", "👌", "🤌",
+                "🤏", "✌️", "🤞", "🤟", "🤘", "🤙", "👈",
+                "👉", "👆", "🖕", "👇", "☝️", "👍", "👎",
+                "✊", "👊", "🤛", "🤜", "👏", "🙌", "🫶",
+                "👐", "🤲", "🤝", "🙏", "✍️", "💅", "🤳",
+                "💪", "🦵", "🦶", "👂", "🦻", "👃", "🧠",
+                "🦷", "🦴", "👀", "👁️", "👅", "👄", "👶",
+                "🧒", "👦", "👧", "🧑", "👨", "👩", "🧔",
+                "👴", "👵", "👮", "🕵️", "💂", "👷", "🤴"
             ),
             "❤️" to listOf(
                 "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤",
-                "🤍", "💔", "💖", "💕", "👍", "👎", "👌",
-                "✌️", "🤞", "🙏", "👏", "🙌", "💪", "🤝",
-                "🫶", "🔥", "✨", "💯", "⭐", "🌟", "💫"
-            ),
-            "🎉" to listOf(
-                "🎉", "🎊", "🎂", "🎁", "🎈", "🏆", "🥇",
-                "☕", "🍵", "🍔", "🍕", "🍛", "🍰", "🍫",
-                "🚗", "🏍️", "✈️", "📱", "💻", "🎧", "📷",
-                "🎵", "⚽", "🏏", "🌙", "☀️", "🌧️", "🇱🇰"
+                "🤍", "🤎", "💔", "❤️‍🔥", "❤️‍🩹", "❣️", "💕",
+                "💞", "💓", "💗", "💖", "💘", "💝", "💟",
+                "💋", "💌", "💐", "🌹", "🥀", "🌺", "🌸",
+                "🌼", "🌻", "💍", "💎", "👑", "✨", "🌟",
+                "💫", "🔥", "💥", "💢", "💯", "💦", "💨"
             ),
             "🐶" to listOf(
-                "🐶", "🐱", "🐼", "🦁", "🐯", "🦊", "🐵",
-                "🐘", "🦚", "🦋", "🐝", "🐬", "🐢", "🦉",
-                "🌹", "🌺", "🌻", "🌸", "🌴", "🍀", "🌈"
+                "🐶", "🐱", "🐭", "🐹", "🐰", "🦊", "🐻",
+                "🐼", "🐻‍❄️", "🐨", "🐯", "🦁", "🐮", "🐷",
+                "🐸", "🐵", "🙈", "🙉", "🙊", "🐔", "🐧",
+                "🐦", "🐤", "🐣", "🦆", "🦅", "🦉", "🦇",
+                "🐺", "🐗", "🐴", "🦄", "🐝", "🐛", "🦋",
+                "🐌", "🐞", "🐜", "🪲", "🐢", "🐍", "🦎",
+                "🐙", "🦑", "🦐", "🦀", "🐡", "🐠", "🐟",
+                "🐬", "🐳", "🐋", "🦈", "🐊", "🐘", "🦒",
+                "🦓", "🦍", "🐪", "🐄", "🐎", "🦚", "🦜",
+                "🌴", "🌵", "🌲", "🌳", "🍀", "🍁", "🌈"
+            ),
+            "🍔" to listOf(
+                "🍏", "🍎", "🍐", "🍊", "🍋", "🍌", "🍉",
+                "🍇", "🍓", "🫐", "🍈", "🍒", "🍑", "🥭",
+                "🍍", "🥥", "🥝", "🍅", "🍆", "🥑", "🥦",
+                "🥬", "🥒", "🌶️", "🌽", "🥕", "🧄", "🧅",
+                "🥔", "🍠", "🥐", "🥯", "🍞", "🥖", "🧀",
+                "🥚", "🍳", "🥞", "🧇", "🥓", "🥩", "🍗",
+                "🍖", "🌭", "🍔", "🍟", "🍕", "🥪", "🌮",
+                "🌯", "🥗", "🍜", "🍝", "🍛", "🍣", "🍤",
+                "🍦", "🍩", "🍪", "🎂", "🍰", "🍫", "🍬",
+                "☕", "🍵", "🧃", "🥤", "🧋", "🍺", "🍷"
+            ),
+            "⚽" to listOf(
+                "⚽", "🏀", "🏈", "⚾", "🥎", "🎾", "🏐",
+                "🏉", "🥏", "🎱", "🏓", "🏸", "🏒", "🏏",
+                "⛳", "🏹", "🎣", "🥊", "🥋", "⛸️", "⛷️",
+                "🏂", "🏋️", "🤼", "🤸", "🚴", "🏆", "🥇",
+                "🥈", "🥉", "🏅", "🎖️", "🎮", "🕹️", "🎲",
+                "🧩", "♟️", "🎯", "🎳", "🎨", "🎬", "🎤",
+                "🎧", "🎼", "🎹", "🥁", "🎷", "🎺", "🎸"
+            ),
+            "🚗" to listOf(
+                "🚗", "🚕", "🚙", "🚌", "🚎", "🏎️", "🚓",
+                "🚑", "🚒", "🚐", "🛻", "🚚", "🚛", "🚜",
+                "🏍️", "🛵", "🚲", "🛺", "🚨", "✈️", "🛫",
+                "🚀", "🛸", "🚁", "⛵", "🚤", "🛳️", "🚂",
+                "🚆", "🚇", "🏠", "🏡", "🏢", "🏥", "🏫",
+                "🏨", "🕌", "🛕", "⛪", "🌆", "🌃", "🌉",
+                "📱", "💻", "🖥️", "⌨️", "🖨️", "📷", "📹",
+                "📺", "🔋", "🔌", "💡", "🔦", "💰", "💳"
+            ),
+            "🎉" to listOf(
+                "🎉", "🎊", "🎈", "🎁", "🎀", "🪅", "🪄",
+                "☀️", "🌤️", "⛅", "🌧️", "⛈️", "🌩️", "❄️",
+                "🌙", "⭐", "⚡", "🌊", "🔥", "✅", "❌",
+                "⭕", "❗", "❓", "⚠️", "🚫", "♻️", "🔞",
+                "➕", "➖", "➗", "✖️", "♾️", "💲", "🔴",
+                "🟠", "🟡", "🟢", "🔵", "🟣", "⚫", "⚪",
+                "🇱🇰", "🇮🇳", "🇺🇸", "🇬🇧", "🇯🇵", "🇦🇺", "🇨🇦"
             )
         )
 
         val panelBg = if (hasBgPhoto) Color.parseColor("#AA0F172A") else Color.parseColor(theme.specialKeyHex)
-        val cellBg = if (hasBgPhoto) Color.parseColor("#881E293B") else Color.parseColor(theme.keyHex)
+        val cellBg = if (hasBgPhoto) Color.parseColor("#661E293B") else Color.parseColor(theme.keyHex)
         val accentBg = Color.parseColor(theme.accentHex)
 
-        // Category & control row
-        val tabRow = LinearLayout(this).apply {
+        val topBarRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -754,18 +823,27 @@ class SinhalaImeService : InputMethodService() {
             ).apply { setMargins(0, dp(2), 0, dp(4)) }
         }
 
+        val catScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+        }
+        val catRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
         for (idx in categories.indices) {
             val tabBtn = Button(this).apply {
                 text = categories[idx].first
                 textSize = 16f
                 isAllCaps = false
                 background = pillDrawable(if (emojiCategory == idx) accentBg else panelBg)
-                setPadding(0, 0, 0, 0)
+                setPadding(dp(8), 0, dp(8), 0)
                 minWidth = 0
                 minimumWidth = 0
                 minHeight = 0
                 minimumHeight = 0
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(38), LinearLayout.LayoutParams.MATCH_PARENT).apply {
                     setMargins(dp(2), 0, dp(2), 0)
                 }
                 setOnClickListener {
@@ -774,22 +852,24 @@ class SinhalaImeService : InputMethodService() {
                     renderKeys()
                 }
             }
-            tabRow.addView(tabBtn)
+            catRow.addView(tabBtn)
         }
+        catScroll.addView(catRow)
+        topBarRow.addView(catScroll)
 
         val backBtn = Button(this).apply {
             text = "ABC"
-            textSize = 13f
+            textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(effectiveTextColor)
             background = pillDrawable(panelBg)
-            setPadding(0, 0, 0, 0)
+            setPadding(dp(10), 0, dp(10), 0)
             minWidth = 0
             minimumWidth = 0
             minHeight = 0
             minimumHeight = 0
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.3f).apply {
-                setMargins(dp(2), 0, dp(2), 0)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT).apply {
+                setMargins(dp(4), 0, dp(2), 0)
             }
             setOnClickListener {
                 feedback(it)
@@ -797,19 +877,19 @@ class SinhalaImeService : InputMethodService() {
                 renderKeys()
             }
         }
-        tabRow.addView(backBtn)
+        topBarRow.addView(backBtn)
 
         val delBtn = Button(this).apply {
             text = "⌫"
             textSize = 15f
             setTextColor(effectiveTextColor)
             background = pillDrawable(panelBg)
-            setPadding(0, 0, 0, 0)
+            setPadding(dp(10), 0, dp(10), 0)
             minWidth = 0
             minimumWidth = 0
             minHeight = 0
             minimumHeight = 0
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.2f).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT).apply {
                 setMargins(dp(2), 0, dp(2), 0)
             }
             setOnClickListener {
@@ -817,8 +897,8 @@ class SinhalaImeService : InputMethodService() {
                 performBackspace()
             }
         }
-        tabRow.addView(delBtn)
-        keysContainer.addView(tabRow)
+        topBarRow.addView(delBtn)
+        keysContainer.addView(topBarRow)
 
         val gridHeight = dp((keyHeightDp * 4 - 22).coerceAtLeast(160))
         val scroll = ScrollView(this).apply {
@@ -900,7 +980,7 @@ class SinhalaImeService : InputMethodService() {
         }
 
         val clearBtn = Button(this).apply {
-            text = "Clear"
+            text = "Clear All"
             textSize = 12f
             isAllCaps = false
             setTextColor(effectiveTextColor)
@@ -964,6 +1044,15 @@ class SinhalaImeService : InputMethodService() {
             listCol.addView(emptyTv)
         } else {
             for (item in items) {
+                val itemRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { setMargins(dp(2), dp(3), dp(2), dp(3)) }
+                }
+
                 val card = Button(this).apply {
                     text = item
                     isAllCaps = false
@@ -976,10 +1065,9 @@ class SinhalaImeService : InputMethodService() {
                     setPadding(dp(12), dp(8), dp(12), dp(8))
                     minHeight = 0
                     minimumHeight = 0
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { setMargins(dp(2), dp(3), dp(2), dp(3)) }
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        setMargins(0, 0, dp(4), 0)
+                    }
                     setOnClickListener {
                         feedback(it)
                         commitBuffer(applyAutoCorrect = false)
@@ -988,7 +1076,28 @@ class SinhalaImeService : InputMethodService() {
                         renderKeys()
                     }
                 }
-                listCol.addView(card)
+
+                val delItemBtn = Button(this).apply {
+                    text = "🗑"
+                    textSize = 14f
+                    setTextColor(Color.parseColor("#F87171"))
+                    background = pillDrawable(panelBg)
+                    setPadding(0, 0, 0, 0)
+                    minWidth = 0
+                    minimumWidth = 0
+                    minHeight = 0
+                    minimumHeight = 0
+                    layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
+                    setOnClickListener {
+                        feedback(it)
+                        ClipboardHistory.removeItem(this@SinhalaImeService, item)
+                        renderKeys()
+                    }
+                }
+
+                itemRow.addView(card)
+                itemRow.addView(delItemBtn)
+                listCol.addView(itemRow)
             }
         }
 

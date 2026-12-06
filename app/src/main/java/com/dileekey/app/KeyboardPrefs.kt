@@ -93,6 +93,13 @@ object KeyboardPrefs {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("auto_correct", enabled).apply()
     }
 
+    fun getKeyOpacityPercent(context: Context): Int =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("key_opacity", 55).coerceIn(0, 100)
+
+    fun setKeyOpacityPercent(context: Context, value: Int) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putInt("key_opacity", value.coerceIn(0, 100)).apply()
+    }
+
     fun getShowSuggestions(context: Context): Boolean =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getBoolean("show_suggestions", true)
 
