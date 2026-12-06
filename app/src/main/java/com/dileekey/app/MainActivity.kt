@@ -2,6 +2,7 @@ package com.dileekey.app
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Bundle
@@ -99,6 +100,26 @@ fun SetupAndSettingsScreen() {
     var showSuggestions by remember { mutableStateOf(KeyboardPrefs.getShowSuggestions(context)) }
 
     var screenMode by remember { mutableStateOf("HOME") }
+    var remoteTick by remember { mutableStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        RemoteConfigManager.fetchAsync(context, force = true) {
+            remoteTick++
+        }
+    }
+
+    val appEnabled = remember(remoteTick) { RemoteConfigManager.isAppEnabled(context) }
+    val disabledMsg = remember(remoteTick) { RemoteConfigManager.getDisabledMessage(context) }
+    val noticeBanner = remember(remoteTick) { RemoteConfigManager.getNoticeBanner(context) }
+    val latestVer = remember(remoteTick) { RemoteConfigManager.getLatestVersionCode(context) }
+    val updateUrl = remember(remoteTick) { RemoteConfigManager.getUpdateUrl(context) }
+    val updateMsg = remember(remoteTick) { RemoteConfigManager.getUpdateMessage(context) }
+    val currentVer = remember {
+        runCatching {
+            val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+            pInfo.longVersionCode.toInt()
+        }.getOrDefault(1)
+    }
     var pendingCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -189,7 +210,59 @@ fun SetupAndSettingsScreen() {
                 }
             }
 
-            if (screenMode == "HOME") {
+            if (!appEnabled) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFF2A0F14))
+                    .border(1.dp, Color(0xFFF87171), RoundedCornerShape(16.dp))
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("Dilee Key Disabled", color = Color(0xFFF87171), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text(disabledMsg, color = TextMain, fontSize = 14.sp)
+            }
+        } else if (screenMode == "HOME") {
+            if (noticeBanner.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF0F2942))
+                        .border(1.dp, AccentCyan, RoundedCornerShape(12.dp))
+                        .padding(12.dp)
+                ) {
+                    Text(noticeBanner, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+            if (latestVer > currentVer && updateUrl.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF0F2E22))
+                        .border(1.dp, AccentGreen, RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(updateMsg, color = TextMain, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(updateUrl)))
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = BgDark),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Update", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
                 IconButton(
                     onClick = { screenMode = "SETTINGS" },
                     modifier = Modifier
@@ -369,7 +442,7 @@ fun SetupAndSettingsScreen() {
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    KeyboardPrefs.themes.forEachIndexed { idx, theme ->
+                    KeyboardPrefs.getAllThemes(context).forEachIndexed { idx, theme ->
                         FilterChip(
                             selected = themeIdx == idx,
                             onClick = {

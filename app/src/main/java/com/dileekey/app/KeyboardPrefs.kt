@@ -49,9 +49,16 @@ object KeyboardPrefs {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putFloat("font_size", value).apply()
     }
 
-    fun getThemeIndex(context: Context): Int =
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("theme_idx", 0)
-            .coerceIn(0, themes.lastIndex)
+    fun getAllThemes(context: Context): List<KeyboardThemeColors> {
+        val remote = RemoteConfigManager.getRemoteThemes(context)
+        return if (remote.isEmpty()) themes else themes + remote
+    }
+
+    fun getThemeIndex(context: Context): Int {
+        val all = getAllThemes(context)
+        return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("theme_idx", 0)
+            .coerceIn(0, all.lastIndex)
+    }
 
     fun setThemeIndex(context: Context, idx: Int) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putInt("theme_idx", idx).apply()

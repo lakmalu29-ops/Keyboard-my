@@ -536,7 +536,8 @@ object WordPredictor {
         val w = word.trim()
         if (w.length < 2) return w
 
-        // 1. Explicit everyday typo table
+        // 1. Remote & built-in explicit typo tables
+        RemoteConfigManager.getExtraTypos(context)[w]?.let { return it }
         typoCorrections[w]?.let { return it }
 
         // 2. Trailing Singlish shorthand fixes (e.g. හොඩය් -> හොඳයි, කරන්න් -> කරන්න)

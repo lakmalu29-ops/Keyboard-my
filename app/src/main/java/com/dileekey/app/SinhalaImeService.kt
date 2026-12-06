@@ -193,6 +193,7 @@ class SinhalaImeService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        RemoteConfigManager.fetchAsync(this) { if (::keysContainer.isInitialized) rootLayout.post { renderKeys() } }
         ClipboardHistory.syncFromSystem(this)
         renderKeys()
         updatePreviewAndSuggestions()
@@ -264,7 +265,7 @@ class SinhalaImeService : InputMethodService() {
         keysContainer.removeAllViews()
 
         val themeIdx = KeyboardPrefs.getThemeIndex(this)
-        val theme = KeyboardPrefs.themes[themeIdx]
+        val theme = KeyboardPrefs.getAllThemes(this)[themeIdx]
         val isLightTheme = (theme.name == "Light Clean")
         val keyHeightDp = KeyboardPrefs.getKeyHeightDp(this)
         val fontSizeSp = KeyboardPrefs.getFontSizeSp(this)
@@ -307,6 +308,19 @@ class SinhalaImeService : InputMethodService() {
         val effectiveTextColor = Color.parseColor(effectiveTextHex)
 
         updatePreviewAndSuggestions()
+
+        if (!RemoteConfigManager.isAppEnabled(this)) {
+            val disabledTv = TextView(this).apply {
+                text = RemoteConfigManager.getDisabledMessage(this@SinhalaImeService)
+                textSize = 15f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor("#F87171"))
+                gravity = Gravity.CENTER
+                setPadding(dp(16), dp(48), dp(16), dp(48))
+            }
+            keysContainer.addView(disabledTv)
+            return
+        }
 
         if (panelMode == PanelMode.EMOJI) {
             renderEmojiPanel(theme, hasBgPhoto, effectiveTextColor, keyHeightDp)
@@ -575,7 +589,7 @@ class SinhalaImeService : InputMethodService() {
         if (!::topBar.isInitialized) return
         topBar.removeAllViews()
 
-        val theme = KeyboardPrefs.themes[KeyboardPrefs.getThemeIndex(this)]
+        val theme = KeyboardPrefs.getAllThemes(this)[KeyboardPrefs.getThemeIndex(this)]
         val bgFile = KeyboardPrefs.getBgImageFile(this)
         val hasBg = bgFile.exists() && bgFile.length() > 0L
         val customFontHex = KeyboardPrefs.getFontColorHex(this)

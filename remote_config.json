@@ -1,0 +1,21 @@
+{
+  "app_enabled": true,
+  "disabled_message": "මෙම Dilee Key සංස්කරණය තාවකාලිකව අක්‍රිය කර ඇත.",
+  "notice_banner": "",
+  "latest_version_code": 1,
+  "update_url": "",
+  "update_message": "අලුත් Dilee Key update එකක් ඇවිත් තියෙනවා!",
+  "remote_themes": [
+    {
+      "name": "Remote Gold",
+      "bgHex": "#0F0A00",
+      "keyHex": "#2A1F0A",
+      "specialKeyHex": "#1C1405",
+      "accentHex": "#FBBF24",
+      "textHex": "#FEF3C7"
+    }
+  ],
+  "extra_sinhala_typos": {
+    "කොහොමද්": "කොහොමද"
+  }
+}
