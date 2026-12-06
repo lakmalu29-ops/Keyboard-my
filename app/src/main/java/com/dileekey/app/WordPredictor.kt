@@ -159,8 +159,8 @@ object WordPredictor {
     }
 
     private fun loadBundledDictionaries(context: Context) {
-        val newSiDict = LinkedHashMap<String, Int>(280_000)
-        val newPhonetic = HashMap<String, MutableList<String>>(80_000)
+        val newSiDict = LinkedHashMap<String, Int>(300_000)
+        val newPhonetic = HashMap<String, MutableList<String>>(120_000)
 
         runCatching {
             context.assets.open("si_dict.txt").bufferedReader(Charsets.UTF_8).use { reader ->
@@ -185,7 +185,7 @@ object WordPredictor {
 
         var indexed = 0
         for (w in newSiDict.keys) {
-            if (indexed >= 80_000) break
+            if (indexed >= 120_000) break
             val pk = phoneticKey(w)
             if (pk.isNotEmpty()) {
                 val list = newPhonetic.getOrPut(pk) { ArrayList(2) }
@@ -412,32 +412,7 @@ object WordPredictor {
         val q = prefix.trim()
 
         if (q.isEmpty()) {
-            val results = ArrayList<String>(4)
-            val prevClean = prevWord?.trim()
-            if (!prevClean.isNullOrEmpty()) {
-                val nexts = bigrams[prevClean]?.entries
-                    ?.filter { if (isSinhala) containsSinhala(it.key) else !containsSinhala(it.key) }
-                    ?.sortedByDescending { it.value }
-                    ?.map { it.key }
-                    .orEmpty()
-                for (n in nexts) {
-                    if (results.size >= 3) break
-                    if (!results.contains(n)) results.add(n)
-                }
-            }
-            for (r in recent) {
-                if (results.size >= 3) break
-                val langOk = if (isSinhala) containsSinhala(r) else !containsSinhala(r)
-                if (langOk && r != prevClean && !results.contains(r)) {
-                    results.add(r)
-                }
-            }
-            val defaults = if (isSinhala) listOf("කොහොමද", "මචං", "හොඳයි") else listOf("hello", "okay", "thanks")
-            for (d in defaults) {
-                if (results.size >= 3) break
-                if (!results.contains(d)) results.add(d)
-            }
-            return results.take(3)
+            return emptyList()
         }
 
         val results = ArrayList<String>(4)
@@ -515,9 +490,7 @@ object WordPredictor {
         val phoneticCands = siPhoneticIndex[pk]
         if (!phoneticCands.isNullOrEmpty()) {
             val best = pickBestCandidate(phoneticCands, freq)
-            if ((siDict[best] ?: 0) >= 50 || fallbackSinhalaWords.contains(best) || (freq[best] ?: 0) >= 2) {
-                return best
-            }
+            return best
         }
 
         if (w.length < 4) return w
@@ -547,6 +520,23 @@ object WordPredictor {
             if (kotlin.math.abs(cand.length - w.length) > 1) continue
             if (phoneticChar(cand[0]) != firstPhon) continue
             if (damerauLevenshtein(w, cand) == 1) {
+                if (cFreq > bestScore) {
+                    bestScore = cFreq
+                    bestMatch = cand
+                }
+            }
+        }
+
+        if (bestMatch != null) return bestMatch
+
+        // 4. Phonetic-key distance == 1 against top 10,000 high-frequency words
+        for (cand in topPool.take(10_000)) {
+            val cFreq = siDict[cand] ?: 100
+            if (cFreq < 150) continue
+            val cPk = phoneticKey(cand)
+            if (kotlin.math.abs(cPk.length - pk.length) > 1) continue
+            if (phoneticChar(cand[0]) != firstPhon) continue
+            if (damerauLevenshtein(pk, cPk) == 1) {
                 if (cFreq > bestScore) {
                     bestScore = cFreq
                     bestMatch = cand

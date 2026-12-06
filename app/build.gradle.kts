@@ -1,5 +1,6 @@
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.zip.ZipInputStream
 
 plugins {
     id("com.android.application")
@@ -46,55 +47,88 @@ val downloadDictionaries by tasks.registering {
         }
 
         if (!siDictFile.exists() || siDictFile.length() < 10_000L) {
-            val verifiedMap = LinkedHashMap<String, Int>(280_000)
+            val verifiedMap = LinkedHashMap<String, Int>(350_000)
 
-            // 1. University of Moratuwa Verified Sinhala Word List (~280k human-verified words)
-            var uomLines = fetchLines("https://raw.githubusercontent.com/nlpcuom/Word-Frequency-List-for-Sinhala/master/verified_word_list_200K.si")
+            // 1. University of Moratuwa Verified Sinhala Word List (~280k words)
+            var uomLines = fetchLines("https://raw.githubusercontent.com/nlpcuom/Word-Frequency-List-for-Sinhala/main/verified_word_list_200K.si")
             if (uomLines.isEmpty()) {
-                uomLines = fetchLines("https://raw.githubusercontent.com/nlpcuom/Word-Frequency-List-for-Sinhala/main/verified_word_list_200K.si")
+                uomLines = fetchLines("https://raw.githubusercontent.com/nlpcuom/Word-Frequency-List-for-Sinhala/master/verified_word_list_200K.si")
             }
             for (line in uomLines) {
                 val w = line.trim().split('\t', ' ').firstOrNull() ?: continue
-                if (isSinhalaWord(w)) {
-                    verifiedMap[w] = 10
-                }
+                if (isSinhalaWord(w)) verifiedMap[w] = 10
             }
 
-            // 2. Sinhala Words List (~25k clean dictionary words)
+            // 2. Laknath Sinhala Dictionary (~100k+ words)
+            val lakLines = fetchLines("https://raw.githubusercontent.com/laknath/Sinhala-Dictionary/master/sinhala_full_word_list_2016-10-08.txt")
+            for (line in lakLines) {
+                val w = line.trim().split('\t', ' ').firstOrNull() ?: continue
+                if (isSinhalaWord(w)) verifiedMap[w] = maxOf(verifiedMap[w] ?: 0, 12)
+            }
+
+            // 3. Sinhala Words List (~25k words)
             val siListLines = fetchLines("https://raw.githubusercontent.com/slwdc/Sinhala-Words-List/master/si.txt")
             for (line in siListLines) {
                 val w = line.trim()
-                if (isSinhalaWord(w)) {
-                    verifiedMap[w] = maxOf(verifiedMap[w] ?: 0, 15)
+                if (isSinhalaWord(w)) verifiedMap[w] = maxOf(verifiedMap[w] ?: 0, 15)
+            }
+
+            // 4. University of Moratuwa 122M-word Corpus Frequency List (word_frequency_list_2M.zip)
+            runCatching {
+                val zipUrl = "https://raw.githubusercontent.com/nlpcuom/Word-Frequency-List-for-Sinhala/main/word_frequency_list_2M.zip"
+                val conn = (URL(zipUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 20000
+                    readTimeout = 60000
+                    setRequestProperty("User-Agent", "DileeKey-Builder/1.0")
+                }
+                if (conn.responseCode in 200..299) {
+                    ZipInputStream(conn.inputStream).use { zis ->
+                        var entry = zis.nextEntry
+                        while (entry != null) {
+                            if (!entry.isDirectory) {
+                                val reader = zis.bufferedReader(Charsets.UTF_8)
+                                var line = reader.readLine()
+                                while (line != null) {
+                                    val parts = line.trim().split('\t', ' ')
+                                    if (parts.size >= 2) {
+                                        val w = parts[0]
+                                        val f = parts[1].toIntOrNull() ?: 0
+                                        if ((verifiedMap.containsKey(w) || f >= 100) && isSinhalaWord(w)) {
+                                            verifiedMap[w] = maxOf(verifiedMap[w] ?: 0, f + 20)
+                                        }
+                                    }
+                                    line = reader.readLine()
+                                }
+                            }
+                            entry = zis.nextEntry
+                        }
+                    }
                 }
             }
 
-            // 3. Apply natural spoken frequency weights ONLY to verified Sinhala words (filters out noisy subtitle slang)
+            // 5. Spoken chat boost ONLY for verified words
             val siFreqLines = fetchLines("https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/si/si_full.txt")
             for (line in siFreqLines) {
                 val parts = line.trim().split(' ')
                 if (parts.size >= 2) {
                     val w = parts[0]
                     val f = parts[1].toIntOrNull() ?: 1
-                    if (verifiedMap.containsKey(w) || verifiedMap.isEmpty()) {
-                        if (isSinhalaWord(w)) {
-                            verifiedMap[w] = maxOf(verifiedMap[w] ?: 0, f + 50)
-                        }
+                    if (verifiedMap.containsKey(w) && isSinhalaWord(w)) {
+                        verifiedMap[w] = maxOf(verifiedMap[w] ?: 0, f + 50)
                     }
                 }
             }
 
             if (verifiedMap.isNotEmpty()) {
-                val sorted = verifiedMap.entries.sortedByDescending { it.value }
+                val sorted = verifiedMap.entries.sortedByDescending { it.value }.take(300_000)
                 siDictFile.bufferedWriter(Charsets.UTF_8).use { writer ->
                     for ((w, f) in sorted) {
                         writer.write("$w\t$f\n")
                     }
                 }
-                println("DileeKey: Bundled ${sorted.size} verified Sinhala dictionary words.")
+                println("DileeKey: Bundled ${sorted.size} Sinhala dictionary words with 122M-corpus frequencies.")
             } else {
                 siDictFile.writeText("", Charsets.UTF_8)
-                println("DileeKey: Warning - could not download Sinhala dictionary; using built-in fallback.")
             }
         }
 

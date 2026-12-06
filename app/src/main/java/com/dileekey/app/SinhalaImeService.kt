@@ -50,10 +50,7 @@ class SinhalaImeService : InputMethodService() {
     private lateinit var bgImageView: ImageView
     private lateinit var bgDimView: View
     private lateinit var rootLayout: LinearLayout
-    private lateinit var emojiBtn: Button
-    private lateinit var clipBtn: Button
-    private lateinit var settingsBtn: Button
-    private lateinit var suggestionStrip: LinearLayout
+    private lateinit var topBar: LinearLayout
     private lateinit var keysContainer: LinearLayout
 
     private val repeatHandler = Handler(Looper.getMainLooper())
@@ -158,73 +155,18 @@ class SinhalaImeService : InputMethodService() {
             }
         }
 
-        // Single Compact Top Bar: [😊] [3 Suggestion Chips] [📋] [⚙]
-        val topBar = LinearLayout(this).apply {
+        // Helakuru-style Dynamic Top Bar:
+        // Idle: [⚙] [En] [සිං] [😊] [📋]
+        // Typing: [⚙] [Suggestion 1] [Suggestion 2] [Suggestion 3]
+        topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(3), dp(4), dp(4))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(42)
+            )
         }
-
-        emojiBtn = Button(this).apply {
-            text = "😊"
-            textSize = 15f
-            isAllCaps = false
-            setPadding(0, 0, 0, 0)
-            minWidth = 0
-            minimumWidth = 0
-            minHeight = 0
-            minimumHeight = 0
-            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
-                .apply { setMargins(0, 0, dp(4), 0) }
-            setOnClickListener {
-                feedback(it)
-                panelMode = if (panelMode == PanelMode.EMOJI) PanelMode.NONE else PanelMode.EMOJI
-                renderKeys()
-            }
-        }
-
-        suggestionStrip = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f)
-        }
-
-        clipBtn = Button(this).apply {
-            text = "📋"
-            textSize = 15f
-            isAllCaps = false
-            setPadding(0, 0, 0, 0)
-            minWidth = 0
-            minimumWidth = 0
-            minHeight = 0
-            minimumHeight = 0
-            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
-                .apply { setMargins(dp(4), 0, dp(4), 0) }
-            setOnClickListener {
-                feedback(it)
-                ClipboardHistory.syncFromSystem(this@SinhalaImeService)
-                panelMode = if (panelMode == PanelMode.CLIPBOARD) PanelMode.NONE else PanelMode.CLIPBOARD
-                renderKeys()
-            }
-        }
-
-        settingsBtn = Button(this).apply {
-            text = "⚙"
-            textSize = 17f
-            isAllCaps = false
-            setPadding(0, 0, 0, 0)
-            minWidth = 0
-            minimumWidth = 0
-            minHeight = 0
-            minimumHeight = 0
-            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
-            setOnClickListener { openSettings() }
-        }
-
-        topBar.addView(emojiBtn)
-        topBar.addView(suggestionStrip)
-        topBar.addView(clipBtn)
-        topBar.addView(settingsBtn)
         rootLayout.addView(topBar)
 
         keysContainer = LinearLayout(this).apply {
@@ -364,12 +306,7 @@ class SinhalaImeService : InputMethodService() {
         val effectiveTextHex = if (customFontHex.isNotEmpty()) customFontHex else if (hasBgPhoto) "#FFFFFF" else theme.textHex
         val effectiveTextColor = Color.parseColor(effectiveTextHex)
 
-        val topBtnBg = if (hasBgPhoto) Color.parseColor("#AA111827") else Color.parseColor(theme.specialKeyHex)
-        val activeTabBg = Color.parseColor(theme.accentHex)
-        emojiBtn.background = pillDrawable(if (panelMode == PanelMode.EMOJI) activeTabBg else topBtnBg)
-        clipBtn.background = pillDrawable(if (panelMode == PanelMode.CLIPBOARD) activeTabBg else topBtnBg)
-        settingsBtn.setTextColor(effectiveTextColor)
-        settingsBtn.background = pillDrawable(topBtnBg)
+        updatePreviewAndSuggestions()
 
         if (panelMode == PanelMode.EMOJI) {
             renderEmojiPanel(theme, hasBgPhoto, effectiveTextColor, keyHeightDp)
@@ -409,7 +346,7 @@ class SinhalaImeService : InputMethodService() {
                 val label = when (key) {
                     "SHIFT" -> if (isShift) "⬆" else "⇧"
                     "DEL" -> "⌫"
-                    "LANG" -> if (mode == KeyboardMode.SINHALA) "EN" else "සිං"
+                    "LANG" -> "🌐"
                     "SPACE" -> if (mode == KeyboardMode.SINHALA) "සිංහල" else "English"
                     "ENTER" -> "↵"
                     else -> if (isShift && mode != KeyboardMode.SYMBOLS) key.uppercase() else key
@@ -635,47 +572,109 @@ class SinhalaImeService : InputMethodService() {
     }
 
     private fun updatePreviewAndSuggestions() {
-        if (!::suggestionStrip.isInitialized) return
-
-        val sinhalaPreview = if (singlishBuffer.isNotEmpty()) SinglishConverter.toSinhala(singlishBuffer.toString()) else ""
-
-        suggestionStrip.removeAllViews()
-        if (!KeyboardPrefs.getShowSuggestions(this) || mode == KeyboardMode.SYMBOLS) {
-            suggestionStrip.visibility = View.INVISIBLE
-            return
-        }
-        suggestionStrip.visibility = View.VISIBLE
+        if (!::topBar.isInitialized) return
+        topBar.removeAllViews()
 
         val theme = KeyboardPrefs.themes[KeyboardPrefs.getThemeIndex(this)]
         val bgFile = KeyboardPrefs.getBgImageFile(this)
         val hasBg = bgFile.exists() && bgFile.length() > 0L
-        val chipBg = if (hasBg) Color.parseColor("#AA111827") else Color.parseColor(theme.specialKeyHex)
-        val chipText = Color.parseColor(if (hasBg) "#FFFFFF" else theme.textHex)
+        val customFontHex = KeyboardPrefs.getFontColorHex(this)
+        val effectiveTextHex = if (customFontHex.isNotEmpty()) customFontHex else if (hasBg) "#FFFFFF" else theme.textHex
+        val effectiveTextColor = Color.parseColor(effectiveTextHex)
 
-        val prefix = if (mode == KeyboardMode.SINHALA) sinhalaPreview else englishWordBuffer.toString()
-        val suggestions = WordPredictor.getSuggestions(this, prefix, mode == KeyboardMode.SINHALA, lastCommittedWord)
+        val opacityPct = KeyboardPrefs.getKeyOpacityPercent(this)
+        val btnAlpha = (opacityPct * 255 / 100).coerceIn(60, 255)
+        val topBtnBg = if (hasBg) Color.argb(btnAlpha, 15, 23, 42) else Color.parseColor(theme.specialKeyHex)
+        val activeBg = Color.parseColor(theme.accentHex)
+        val activeText = Color.parseColor("#0B1120")
 
-        for (word in suggestions) {
-            val chip = Button(this).apply {
-                text = word
+        fun makeTopIconBtn(label: String, isActive: Boolean = false, widthDp: Int = 38, onClick: (View) -> Unit): Button {
+            return Button(this).apply {
+                text = label
                 isAllCaps = false
-                textSize = 13f
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setTextColor(chipText)
-                background = pillDrawable(chipBg)
-                setPadding(dp(6), dp(2), dp(6), dp(2))
+                textSize = if (label.length <= 2) 14f else 12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (isActive) activeText else effectiveTextColor)
+                background = pillDrawable(if (isActive) activeBg else topBtnBg)
+                setPadding(0, 0, 0, 0)
+                minWidth = 0
+                minimumWidth = 0
                 minHeight = 0
                 minimumHeight = 0
-                layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(widthDp), dp(34)).apply {
                     setMargins(dp(2), 0, dp(2), 0)
                 }
                 setOnClickListener {
                     feedback(it)
-                    applySuggestion(word)
+                    onClick(it)
                 }
             }
-            suggestionStrip.addView(chip)
+        }
+
+        // Settings gear on far left (always visible)
+        topBar.addView(makeTopIconBtn("⚙", isActive = false, widthDp = 36) { openSettings() })
+
+        val sinhalaPreview = if (singlishBuffer.isNotEmpty()) SinglishConverter.toSinhala(singlishBuffer.toString()) else ""
+        val prefix = if (mode == KeyboardMode.SINHALA) sinhalaPreview else englishWordBuffer.toString()
+        val showSug = KeyboardPrefs.getShowSuggestions(this) && mode != KeyboardMode.SYMBOLS && prefix.isNotEmpty() && panelMode == PanelMode.NONE
+        val suggestions = if (showSug) WordPredictor.getSuggestions(this, prefix, mode == KeyboardMode.SINHALA, lastCommittedWord) else emptyList()
+
+        if (suggestions.isNotEmpty()) {
+            for (word in suggestions) {
+                val chip = Button(this).apply {
+                    text = word
+                    isAllCaps = false
+                    textSize = 13f
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setTextColor(effectiveTextColor)
+                    background = pillDrawable(topBtnBg)
+                    setPadding(dp(6), dp(2), dp(6), dp(2))
+                    minHeight = 0
+                    minimumHeight = 0
+                    layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply {
+                        setMargins(dp(2), 0, dp(2), 0)
+                    }
+                    setOnClickListener {
+                        feedback(it)
+                        applySuggestion(word)
+                    }
+                }
+                topBar.addView(chip)
+            }
+        } else {
+            // Idle Helakuru-style bar: [⚙] [En] [සිං] [😊] [📋]
+            topBar.addView(makeTopIconBtn("En", isActive = (mode == KeyboardMode.ENGLISH && panelMode == PanelMode.NONE), widthDp = 40) {
+                if (mode != KeyboardMode.ENGLISH || panelMode != PanelMode.NONE) {
+                    panelMode = PanelMode.NONE
+                    commitBuffer(applyAutoCorrect = false)
+                    englishWordBuffer.clear()
+                    mode = KeyboardMode.ENGLISH
+                    isShift = false
+                    renderKeys()
+                }
+            })
+            topBar.addView(makeTopIconBtn("සිං", isActive = (mode == KeyboardMode.SINHALA && panelMode == PanelMode.NONE), widthDp = 40) {
+                if (mode != KeyboardMode.SINHALA || panelMode != PanelMode.NONE) {
+                    panelMode = PanelMode.NONE
+                    englishWordBuffer.clear()
+                    mode = KeyboardMode.SINHALA
+                    isShift = false
+                    renderKeys()
+                }
+            })
+            topBar.addView(makeTopIconBtn("😊", isActive = (panelMode == PanelMode.EMOJI), widthDp = 38) {
+                panelMode = if (panelMode == PanelMode.EMOJI) PanelMode.NONE else PanelMode.EMOJI
+                renderKeys()
+            })
+            topBar.addView(makeTopIconBtn("📋", isActive = (panelMode == PanelMode.CLIPBOARD), widthDp = 38) {
+                ClipboardHistory.syncFromSystem(this@SinhalaImeService)
+                panelMode = if (panelMode == PanelMode.CLIPBOARD) PanelMode.NONE else PanelMode.CLIPBOARD
+                renderKeys()
+            })
+            topBar.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, dp(1), 1f)
+            })
         }
     }
 
