@@ -2,45 +2,57 @@ package com.dileekey.app
 
 import android.content.Context
 import org.json.JSONObject
+import java.util.concurrent.Executors
 import kotlin.math.min
 
 object WordPredictor {
     private const val DICT_PREF = "dilee_word_freq"
     private const val KEY_JSON = "freq_map"
 
-    private val commonSinhalaWords = listOf(
+    private val fallbackSinhalaWords = listOf(
         "මචං", "කොහොමද", "හොඳයි", "ස්තූතියි", "ආයුබෝවන්", "සුභ", "උදෑසනක්", "රාත්‍රියක්",
-        "දවසක්", "ලස්සනයි", "හරි", "නෑ", "ඔව්", "මම", "ඔයා", "අපි", "එයා", "ඔහු", "ඇය",
-        "කරන්න", "වෙන්න", "ගන්න", "දෙන්න", "බලන්න", "කියන්න", "අහන්න", "යන්න", "එන්න", "ඉන්න",
-        "තියෙනවා", "නැද්ද", "පුළුවන්", "බෑ", "ඕනේ", "එපා", "දැන්", "හෙට", "අද", "ඊයේ",
-        "ගෙදර", "වැඩ", "මොකද", "මොකක්ද", "ඇයි", "කවදාද", "කොහෙද", "කීයද", "කවුද",
+        "දවසක්", "ලස්සනයි", "හරි", "නෑ", "නැහැ", "ඔව්", "මම", "ඔයා", "අපි", "එයා", "ඔහු", "ඇය",
+        "කරන්න", "කරන්නේ", "කරපු", "කළා", "කරා", "වෙන්න", "වෙන්නේ", "වුණා", "ගන්න", "ගන්නේ",
+        "දෙන්න", "දෙන්නේ", "දුන්නා", "බලන්න", "බලන්නේ", "බැලුවා", "කියන්න", "කියන්නේ", "කිව්වා",
+        "අහන්න", "ඇහුවා", "යන්න", "යන්නේ", "ගියා", "එන්න", "එන්නේ", "ආවා", "ඉන්න", "ඉන්නේ", "හිටියා",
+        "තියෙනවා", "තියෙන්නේ", "තිබුණා", "නැද්ද", "පුළුවන්", "පුළුවන්ද", "බෑ", "බැරි", "ඕනේ", "එපා",
+        "දැන්", "හෙට", "අද", "ඊයේ", "ගෙදර", "වැඩ", "වැඩක්", "වැඩේ", "මොකද", "මොකක්ද", "මොනවද",
+        "ඇයි", "කවදාද", "කොහෙද", "කීයද", "කවුද", "තමා", "තමයි", "මෙහෙම", "ඔහොම", "කොහොම",
         "අම්මා", "තාත්තා", "අයියා", "අක්කා", "නංගි", "මල්ලි", "යාළුවා", "සිංහල", "ලංකාව",
-        "ලංකාවේ", "කොළඹ", "නුවර", "ගාල්ල", "ගම", "පාසල", "විභාගය", "පොත", "දුරකථනය",
-        "කෑම", "වතුර", "තේ", "කෝපි", "බත්", "පාන්", "මස්", "මාළු", "එළවළු", "පළතුරු",
-        "සතුටුයි", "දුකයි", "තරහයි", "බයයි", "අමාරුයි", "ලේසියි", "වේගවත්", "අලුත්", "පරණ",
-        "ලොකු", "පොඩි", "හොඳ", "නරක", "සැමට", "ඔබට", "මට", "අපට", "එයාට", "කාටද",
+        "ලංකාවේ", "කොළඹ", "නුවර", "ගාල්ල", "ගම", "ගමේ", "පාරේ", "කඩේ", "පාසල", "විභාගය",
+        "පොත", "දුරකථනය", "සල්ලි", "කෑම", "වතුර", "තේ", "කෝපි", "බත්", "පාන්", "මස්", "මාළු",
+        "එළවළු", "පළතුරු", "සතුටුයි", "දුකයි", "තරහයි", "බයයි", "අමාරුයි", "ලේසියි", "වේගවත්",
+        "අලුත්", "පරණ", "ලොකු", "පොඩි", "හොඳ", "නරක", "සැමට", "ඔබට", "මට", "අපට", "එයාට", "කාටද",
         "ඉක්මනින්", "හෙමින්", "පසුව", "කලින්", "එක්ක", "නැතුව", "වගේ", "නිසා", "නම්", "විතරයි",
-        "සමාවෙන්න", "කරුණාකර", "බොහොම", "ගොඩක්", "ටිකක්", "වැඩියි", "අඩුයි", "සම්පූර්ණ",
-        "වැඩේ", "ගොඩ", "එළ", "සුපිරි", "නියමයි", "මරු", "ආදරෙයි", "මතකයි", "අමතක",
-        "දන්නවා", "දන්නේ", "නොදනී", "හිතනවා", "කරනවා", "වෙනවා", "යනවා", "එනවා", "ඉන්නවා",
-        "බලනවා", "කියනවා", "ලියනවා", "කියවනවා", "අහනවා", "ගන්නවා", "දෙනවා", "හදනවා"
+        "විතරක්", "කෙනෙක්", "දෙයක්", "ඔක්කොම", "සමාවෙන්න", "කරුණාකර", "බොහොම", "ගොඩක්", "ටිකක්",
+        "වැඩියි", "අඩුයි", "සම්පූර්ණ", "එළ", "සුපිරි", "නියමයි", "මරු", "පට්ට", "අනේ", "අයියෝ",
+        "ආදරෙයි", "මතකයි", "අමතක", "දන්නවා", "දන්නේ", "නොදනී", "හිතනවා", "හිතන්න", "තේරුණා",
+        "තේරෙන්නේ", "හදන්න", "හදනවා", "හැදුවා", "එවන්න", "ගෙවන්න", "ලියනවා", "කියවනවා",
+        "උදේ", "දවල්", "හවස", "රෑ", "වැස්ස", "කතා", "මැසේජ්", "කෝල්", "ෆොටෝ", "වීඩියෝ"
     )
 
     private val typoCorrections = mapOf(
         "කොහොමධ" to "කොහොමද",
         "හොදයි" to "හොඳයි",
         "හොද" to "හොඳ",
+        "හොදට" to "හොඳට",
+        "හොදම" to "හොඳම",
         "ස්තුතියි" to "ස්තූතියි",
         "ආයුබොවන්" to "ආයුබෝවන්",
         "ලස්සනඉ" to "ලස්සනයි",
+        "අමාරුඉ" to "අමාරුයි",
+        "ලේසිඉ" to "ලේසියි",
         "සුබ" to "සුභ",
         "පුලුවන්" to "පුළුවන්",
         "පුලුවං" to "පුළුවන්",
+        "පුලුවන්ද" to "පුළුවන්ද",
         "තියනවා" to "තියෙනවා",
+        "තියනව" to "තියෙනවා",
         "ලංකාවෙ" to "ලංකාවේ",
         "දන්නෙ" to "දන්නේ",
         "ඔනෙ" to "ඕනේ",
         "ඔන" to "ඕනේ",
+        "ඕනෙ" to "ඕනේ",
         "මචන්" to "මචං",
         "එල" to "එළ",
         "නැද්ධ" to "නැද්ද",
@@ -50,16 +62,112 @@ object WordPredictor {
         "යන්ඩ" to "යන්න",
         "එන්ඩ" to "එන්න",
         "ගන්ඩ" to "ගන්න",
-        "බලන්ඩ" to "බලන්න"
+        "බලන්ඩ" to "බලන්න",
+        "දෙන්ඩ" to "දෙන්න",
+        "කියන්ඩ" to "කියන්න",
+        "අහන්ඩ" to "අහන්න",
+        "ඉන්ඩ" to "ඉන්න",
+        "තේරුනා" to "තේරුණා",
+        "තිබුනා" to "තිබුණා",
+        "වුනා" to "වුණා",
+        "කලා" to "කළා",
+        "ශ්‍රි" to "ශ්‍රී",
+        "විශේස" to "විශේෂ"
     )
 
-    private val commonEnglishWords = listOf(
+    private val fallbackEnglishWords = listOf(
         "hello", "thanks", "thank", "please", "sorry", "good", "morning", "night",
         "how", "are", "you", "what", "when", "where", "why", "okay", "yes", "no",
         "brother", "friend", "home", "work", "time", "today", "tomorrow", "love"
     )
 
+    private val loaderExecutor = Executors.newSingleThreadExecutor()
+    @Volatile private var dictsLoaded = false
+    @Volatile private var dictsLoading = false
+
+    // Ordered by frequency descending
+    @Volatile private var siDict = LinkedHashMap<String, Int>()
+    @Volatile private var siTopList = emptyList<String>()
+    @Volatile private var siPhoneticIndex = HashMap<String, MutableList<String>>()
+    @Volatile private var enDict = LinkedHashMap<String, Int>()
+    @Volatile private var enTopList = emptyList<String>()
+
     private var cachedFreq: MutableMap<String, Int>? = null
+
+    fun initAsync(context: Context) {
+        if (dictsLoaded || dictsLoading) return
+        dictsLoading = true
+        val appCtx = context.applicationContext
+        loaderExecutor.execute {
+            try {
+                loadBundledDictionaries(appCtx)
+            } finally {
+                dictsLoaded = true
+                dictsLoading = false
+            }
+        }
+    }
+
+    private fun loadBundledDictionaries(context: Context) {
+        val newSiDict = LinkedHashMap<String, Int>(100_000)
+        val newPhonetic = HashMap<String, MutableList<String>>(60_000)
+
+        runCatching {
+            context.assets.open("si_dict.txt").bufferedReader(Charsets.UTF_8).use { reader ->
+                var line = reader.readLine()
+                while (line != null) {
+                    val tab = line.indexOf('\t')
+                    if (tab > 0) {
+                        val w = line.substring(0, tab)
+                        val f = line.substring(tab + 1).toIntOrNull() ?: 1
+                        newSiDict[w] = f
+                    }
+                    line = reader.readLine()
+                }
+            }
+        }
+
+        // Ensure built-in everyday Sri Lankan words are always present with decent priority
+        for (w in fallbackSinhalaWords) {
+            if (!newSiDict.containsKey(w)) {
+                newSiDict[w] = 500
+            }
+        }
+
+        // Build phonetic skeleton index (preserving frequency order!)
+        for (w in newSiDict.keys) {
+            val pk = phoneticKey(w)
+            if (pk.isNotEmpty()) {
+                val list = newPhonetic.getOrPut(pk) { ArrayList(2) }
+                if (list.size < 6) list.add(w)
+            }
+        }
+
+        val newEnDict = LinkedHashMap<String, Int>(16_000)
+        runCatching {
+            context.assets.open("en_dict.txt").bufferedReader(Charsets.UTF_8).use { reader ->
+                var line = reader.readLine()
+                while (line != null) {
+                    val tab = line.indexOf('\t')
+                    if (tab > 0) {
+                        val w = line.substring(0, tab)
+                        val f = line.substring(tab + 1).toIntOrNull() ?: 1
+                        newEnDict[w] = f
+                    }
+                    line = reader.readLine()
+                }
+            }
+        }
+        for (w in fallbackEnglishWords) {
+            if (!newEnDict.containsKey(w)) newEnDict[w] = 500
+        }
+
+        siDict = newSiDict
+        siTopList = newSiDict.keys.take(15_000)
+        siPhoneticIndex = newPhonetic
+        enDict = newEnDict
+        enTopList = newEnDict.keys.take(10_000)
+    }
 
     private fun loadFreq(context: Context): MutableMap<String, Int> {
         cachedFreq?.let { return it }
@@ -78,9 +186,8 @@ object WordPredictor {
     }
 
     private fun saveFreq(context: Context, map: Map<String, Int>) {
-        // Keep top 400 most used words so storage stays tiny & fast
-        val trimmed = if (map.size > 400) {
-            map.entries.sortedByDescending { it.value }.take(400).associate { it.key to it.value }
+        val trimmed = if (map.size > 500) {
+            map.entries.sortedByDescending { it.value }.take(500).associate { it.key to it.value }
         } else map
         val obj = JSONObject()
         for ((k, v) in trimmed) obj.put(k, v)
@@ -104,11 +211,11 @@ object WordPredictor {
     }
 
     fun getSuggestions(context: Context, prefix: String, isSinhala: Boolean): List<String> {
+        initAsync(context)
         val freq = loadFreq(context)
         val q = prefix.trim()
 
         if (q.isEmpty()) {
-            // Show top frequently typed words when idle
             val learned = freq.entries
                 .filter { if (isSinhala) containsSinhala(it.key) else !containsSinhala(it.key) }
                 .sortedByDescending { it.value }
@@ -117,47 +224,171 @@ object WordPredictor {
             return (learned + defaults).distinct().take(3)
         }
 
+        val results = ArrayList<String>(4)
+        results.add(q)
+
+        // 1. User's learned words matching prefix
         val learnedMatches = freq.entries
             .filter { it.key.startsWith(q, ignoreCase = !isSinhala) && it.key != q }
             .sortedByDescending { it.value }
             .map { it.key }
+        for (m in learnedMatches) {
+            if (results.size >= 3) break
+            if (!results.contains(m)) results.add(m)
+        }
 
-        val dict = if (isSinhala) commonSinhalaWords else commonEnglishWords
-        val dictMatches = dict.filter { it.startsWith(q, ignoreCase = !isSinhala) && it != q }
+        // 2. If Sinhala & q is not in dictionary, surface phonetic correction as a suggestion chip!
+        if (isSinhala && results.size < 3 && !siDict.containsKey(q)) {
+            val corrected = autoCorrectSinhala(context, q)
+            if (corrected != q && !results.contains(corrected)) {
+                results.add(corrected)
+            }
+        }
 
-        return (listOf(q) + learnedMatches + dictMatches).distinct().take(3)
+        // 3. Dictionary prefix matches (already sorted by frequency)
+        if (results.size < 3) {
+            val corpus = if (isSinhala) {
+                if (siDict.isNotEmpty()) siDict.keys else fallbackSinhalaWords
+            } else {
+                if (enDict.isNotEmpty()) enDict.keys else fallbackEnglishWords
+            }
+            var scanned = 0
+            for (w in corpus) {
+                if (w.startsWith(q, ignoreCase = !isSinhala) && w != q && !results.contains(w)) {
+                    results.add(w)
+                    if (results.size >= 3) break
+                }
+                scanned++
+                if (scanned >= 40_000) break
+            }
+        }
+
+        return results.take(3)
     }
 
     fun autoCorrectSinhala(context: Context, word: String): String {
+        initAsync(context)
         val w = word.trim()
         if (w.length < 2) return w
 
-        // 1. Direct typo table check
+        // 1. Explicit common typo table
         typoCorrections[w]?.let { return it }
 
         val freq = loadFreq(context)
-        // 2. If already known in user's learned words or built-in dictionary, keep it!
-        if (freq.containsKey(w) || commonSinhalaWords.contains(w)) return w
+        // 2. If already known in user's learned words or full Sinhala dictionary, NEVER alter it!
+        if (freq.containsKey(w) || siDict.containsKey(w) || fallbackSinhalaWords.contains(w)) {
+            return w
+        }
 
-        // 3. Fuzzy match against learned words (freq >= 2) + common dictionary
-        val candidates = freq.filter { it.value >= 2 && containsSinhala(it.key) }.keys + commonSinhalaWords
-        val maxDist = if (w.length >= 5) 2 else 1
+        // Do not auto-correct very short (< 3 char) unknown words to avoid false positives
+        if (w.length < 3) return w
 
+        // 3. Phonetic / Sinhala confusion-group match in O(1)
+        val pk = phoneticKey(w)
+        val phoneticCands = siPhoneticIndex[pk]
+        if (!phoneticCands.isNullOrEmpty()) {
+            var bestCand = phoneticCands[0]
+            var bestScore = (siDict[bestCand] ?: 1) + ((freq[bestCand] ?: 0) * 5000)
+            for (i in 1 until phoneticCands.size) {
+                val c = phoneticCands[i]
+                val score = (siDict[c] ?: 1) + ((freq[c] ?: 0) * 5000)
+                if (score > bestScore) {
+                    bestScore = score
+                    bestCand = c
+                }
+            }
+            return bestCand
+        }
+
+        // 4. Strict single-character typo fallback (maxDist = 1 only, length >= 4)
+        if (w.length < 4) return w
+
+        val firstPhonetic = phoneticChar(w[0])
         var bestMatch: String? = null
-        var bestDist = maxDist + 1
+        var bestScore = -1
 
-        for (cand in candidates) {
-            if (kotlin.math.abs(cand.length - w.length) > maxDist) continue
-            val d = levenshtein(w, cand)
-            if (d < bestDist) {
-                bestDist = d
-                bestMatch = cand
+        // Check user's frequently typed words first
+        for ((cand, count) in freq) {
+            if (count < 2 || !containsSinhala(cand)) continue
+            if (kotlin.math.abs(cand.length - w.length) > 1) continue
+            if (phoneticChar(cand[0]) != firstPhonetic) continue
+            if (levenshtein(w, cand) == 1) {
+                val score = count * 5000
+                if (score > bestScore) {
+                    bestScore = score
+                    bestMatch = cand
+                }
             }
         }
+        if (bestMatch != null) return bestMatch
+
+        // Check top 15,000 high-frequency Sinhala words (only words with freq >= 20)
+        val topPool = if (siTopList.isNotEmpty()) siTopList else fallbackSinhalaWords
+        for (cand in topPool) {
+            val cFreq = siDict[cand] ?: 100
+            if (cFreq < 20) continue
+            if (kotlin.math.abs(cand.length - w.length) > 1) continue
+            if (phoneticChar(cand[0]) != firstPhonetic) continue
+            if (levenshtein(w, cand) == 1) {
+                if (cFreq > bestScore) {
+                    bestScore = cFreq
+                    bestMatch = cand
+                }
+            }
+        }
+
         return bestMatch ?: w
     }
 
-    private fun containsSinhala(s: String): Boolean = s.any { it in '඀'..'෿' }
+    private fun phoneticChar(ch: Char): Char {
+        return when (ch) {
+            'ධ', 'ඳ' -> 'ද'
+            'ථ' -> 'ත'
+            'ඨ' -> 'ට'
+            'ඪ', 'ඬ' -> 'ඩ'
+            'ණ', 'ඤ', 'ඥ' -> 'න'
+            'ළ' -> 'ල'
+            'ශ', 'ෂ' -> 'ස'
+            'ඵ' -> 'ප'
+            'භ' -> 'බ'
+            'ඛ' -> 'ක'
+            'ඝ', 'ඟ' -> 'ග'
+            'ඡ' -> 'ච'
+            'ඣ' -> 'ජ'
+            'ඹ' -> 'බ'
+            'ඈ', 'ඇ' -> 'ඇ'
+            'ආ' -> 'අ'
+            'ඊ' -> 'ඉ'
+            'ඌ' -> 'උ'
+            'ඒ' -> 'එ'
+            'ඕ' -> 'ඔ'
+            'ෑ' -> 'ැ'
+            'ී' -> 'ි'
+            'ූ' -> 'ු'
+            'ේ' -> 'ෙ'
+            'ෝ', 'ෞ' -> 'ො'
+            else -> ch
+        }
+    }
+
+    private fun phoneticKey(word: String): String {
+        if (word.isEmpty()) return ""
+        val sb = StringBuilder(word.length)
+        for (i in word.indices) {
+            val ch = word[i]
+            if (ch == '\u200D' || ch == '\u200C') continue
+            if (ch == 'ං') {
+                sb.append("න්")
+            } else if (i == word.length - 1 && ch == 'ඉ') {
+                sb.append("යි")
+            } else {
+                sb.append(phoneticChar(ch))
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun containsSinhala(s: String): Boolean = s.any { it in '\u0D80'..'\u0DFF' }
 
     private fun levenshtein(a: String, b: String): Int {
         val dp = IntArray(b.length + 1) { it }

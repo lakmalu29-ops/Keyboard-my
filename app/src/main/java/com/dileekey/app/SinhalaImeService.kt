@@ -36,6 +36,8 @@ class SinhalaImeService : InputMethodService() {
     private var isShift = false
     private val singlishBuffer = StringBuilder()
     private val englishWordBuffer = StringBuilder()
+    private var lastAutoCorrectOriginal: String? = null
+    private var lastAutoCorrectReplaced: String? = null
 
     private lateinit var rootFrame: FrameLayout
     private lateinit var bgImageView: ImageView
@@ -85,6 +87,7 @@ class SinhalaImeService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        WordPredictor.initAsync(this)
         getSharedPreferences(KeyboardPrefs.PREF_NAME, Context.MODE_PRIVATE)
             .registerOnSharedPreferenceChangeListener(prefListener)
     }
@@ -216,6 +219,8 @@ class SinhalaImeService : InputMethodService() {
         super.onStartInput(attribute, restarting)
         singlishBuffer.clear()
         englishWordBuffer.clear()
+        lastAutoCorrectOriginal = null
+        lastAutoCorrectReplaced = null
         updatePreviewAndSuggestions()
     }
 
@@ -225,6 +230,8 @@ class SinhalaImeService : InputMethodService() {
         repeatHandler.removeCallbacks(deleteRunnable)
         singlishBuffer.clear()
         englishWordBuffer.clear()
+        lastAutoCorrectOriginal = null
+        lastAutoCorrectReplaced = null
         updatePreviewAndSuggestions()
     }
 
@@ -435,6 +442,19 @@ class SinhalaImeService : InputMethodService() {
 
     private fun performBackspace() {
         val ic = currentInputConnection ?: return
+        val orig = lastAutoCorrectOriginal
+        val repl = lastAutoCorrectReplaced
+        if (orig != null && repl != null && singlishBuffer.isEmpty()) {
+            lastAutoCorrectOriginal = null
+            lastAutoCorrectReplaced = null
+            ic.deleteSurroundingText(repl.length + 1, 0)
+            ic.commitText(orig, 1)
+            WordPredictor.learnWord(this, orig)
+            updatePreviewAndSuggestions()
+            return
+        }
+        lastAutoCorrectOriginal = null
+        lastAutoCorrectReplaced = null
         if (mode == KeyboardMode.SINHALA && singlishBuffer.isNotEmpty()) {
             singlishBuffer.deleteCharAt(singlishBuffer.length - 1)
             if (singlishBuffer.isEmpty()) {
@@ -474,6 +494,8 @@ class SinhalaImeService : InputMethodService() {
             "LANG" -> toggleLanguage()
             "DEL" -> performBackspace()
             "SPACE" -> {
+                lastAutoCorrectOriginal = null
+                lastAutoCorrectReplaced = null
                 commitBuffer(applyAutoCorrect = KeyboardPrefs.getAutoCorrect(this))
                 if (englishWordBuffer.isNotEmpty()) {
                     WordPredictor.learnWord(this, englishWordBuffer.toString())
@@ -492,6 +514,8 @@ class SinhalaImeService : InputMethodService() {
                 updatePreviewAndSuggestions()
             }
             else -> {
+                lastAutoCorrectOriginal = null
+                lastAutoCorrectReplaced = null
                 val outChar = if (isShift && mode != KeyboardMode.SYMBOLS) key.uppercase() else key
                 if (mode == KeyboardMode.SINHALA && outChar.length == 1 && outChar[0].isLetter()) {
                     singlishBuffer.append(outChar)
@@ -522,9 +546,14 @@ class SinhalaImeService : InputMethodService() {
     private fun commitBuffer(applyAutoCorrect: Boolean) {
         val ic = currentInputConnection ?: return
         if (singlishBuffer.isNotEmpty()) {
-            var sinhala = SinglishConverter.toSinhala(singlishBuffer.toString())
+            val original = SinglishConverter.toSinhala(singlishBuffer.toString())
+            var sinhala = original
             if (applyAutoCorrect) {
-                sinhala = WordPredictor.autoCorrectSinhala(this, sinhala)
+                sinhala = WordPredictor.autoCorrectSinhala(this, original)
+                if (sinhala != original) {
+                    lastAutoCorrectOriginal = original
+                    lastAutoCorrectReplaced = sinhala
+                }
             }
             ic.commitText(sinhala, 1)
             WordPredictor.learnWord(this, sinhala)
