@@ -14,6 +14,7 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
@@ -74,7 +75,17 @@ class SinhalaImeService : InputMethodService() {
     override fun onCreateInputView(): View {
         rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(6), dp(4), dp(8))
+            setPadding(dp(4), dp(6), dp(4), dp(36))
+            setOnApplyWindowInsetsListener { v, insets ->
+                val navBottom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+                } else {
+                    @Suppress("DEPRECATION")
+                    insets.systemWindowInsetBottom
+                }
+                v.setPadding(dp(4), dp(6), dp(4), maxOf(navBottom, dp(28)))
+                insets
+            }
         }
 
         val topBar = LinearLayout(this).apply {
