@@ -46,53 +46,52 @@ val downloadDictionaries by tasks.registering {
         }
 
         if (!siDictFile.exists() || siDictFile.length() < 10_000L) {
-            val freqMap = LinkedHashMap<String, Int>(100_000)
+            val verifiedMap = LinkedHashMap<String, Int>(280_000)
 
-            // 1. Spoken/Subtitle Sinhala Frequency Words (~12k words with real frequencies)
+            // 1. University of Moratuwa Verified Sinhala Word List (~280k human-verified words)
+            var uomLines = fetchLines("https://raw.githubusercontent.com/nlpcuom/Word-Frequency-List-for-Sinhala/master/verified_word_list_200K.si")
+            if (uomLines.isEmpty()) {
+                uomLines = fetchLines("https://raw.githubusercontent.com/nlpcuom/Word-Frequency-List-for-Sinhala/main/verified_word_list_200K.si")
+            }
+            for (line in uomLines) {
+                val w = line.trim().split('\t', ' ').firstOrNull() ?: continue
+                if (isSinhalaWord(w)) {
+                    verifiedMap[w] = 10
+                }
+            }
+
+            // 2. Sinhala Words List (~25k clean dictionary words)
+            val siListLines = fetchLines("https://raw.githubusercontent.com/slwdc/Sinhala-Words-List/master/si.txt")
+            for (line in siListLines) {
+                val w = line.trim()
+                if (isSinhalaWord(w)) {
+                    verifiedMap[w] = maxOf(verifiedMap[w] ?: 0, 15)
+                }
+            }
+
+            // 3. Apply natural spoken frequency weights ONLY to verified Sinhala words (filters out noisy subtitle slang)
             val siFreqLines = fetchLines("https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/si/si_full.txt")
             for (line in siFreqLines) {
                 val parts = line.trim().split(' ')
                 if (parts.size >= 2) {
                     val w = parts[0]
                     val f = parts[1].toIntOrNull() ?: 1
-                    if (isSinhalaWord(w)) {
-                        freqMap[w] = maxOf(freqMap[w] ?: 0, f + 50)
+                    if (verifiedMap.containsKey(w) || verifiedMap.isEmpty()) {
+                        if (isSinhalaWord(w)) {
+                            verifiedMap[w] = maxOf(verifiedMap[w] ?: 0, f + 50)
+                        }
                     }
                 }
             }
 
-            // 2. Sinhala Words List (~25k words)
-            val siListLines = fetchLines("https://raw.githubusercontent.com/slwdc/Sinhala-Words-List/master/si.txt")
-            for (line in siListLines) {
-                val w = line.trim()
-                if (isSinhalaWord(w) && !freqMap.containsKey(w)) {
-                    freqMap[w] = 10
-                }
-            }
-
-            // 3. University of Moratuwa Verified Sinhala Word List (up to 80k words)
-            var uomLines = fetchLines("https://raw.githubusercontent.com/nlpcuom/Word-Frequency-List-for-Sinhala/master/verified_word_list_200K.si")
-            if (uomLines.isEmpty()) {
-                uomLines = fetchLines("https://raw.githubusercontent.com/nlpcuom/Word-Frequency-List-for-Sinhala/main/verified_word_list_200K.si")
-            }
-            var addedUom = 0
-            for (line in uomLines) {
-                if (addedUom >= 80_000) break
-                val w = line.trim().split('\t', ' ').firstOrNull() ?: continue
-                if (isSinhalaWord(w) && !freqMap.containsKey(w)) {
-                    freqMap[w] = 5
-                    addedUom++
-                }
-            }
-
-            if (freqMap.isNotEmpty()) {
-                val sorted = freqMap.entries.sortedByDescending { it.value }.take(100_000)
+            if (verifiedMap.isNotEmpty()) {
+                val sorted = verifiedMap.entries.sortedByDescending { it.value }
                 siDictFile.bufferedWriter(Charsets.UTF_8).use { writer ->
                     for ((w, f) in sorted) {
                         writer.write("$w\t$f\n")
                     }
                 }
-                println("DileeKey: Bundled ${sorted.size} Sinhala dictionary words.")
+                println("DileeKey: Bundled ${sorted.size} verified Sinhala dictionary words.")
             } else {
                 siDictFile.writeText("", Charsets.UTF_8)
                 println("DileeKey: Warning - could not download Sinhala dictionary; using built-in fallback.")
