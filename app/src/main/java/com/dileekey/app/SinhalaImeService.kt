@@ -709,7 +709,7 @@ class SinhalaImeService : InputMethodService() {
     }
 
     private fun renderEmojiPanel(
-        theme: KeyboardPrefs.ThemeOption,
+        theme: KeyboardThemeColors,
         hasBgPhoto: Boolean,
         effectiveTextColor: Int,
         keyHeightDp: Int
@@ -874,7 +874,7 @@ class SinhalaImeService : InputMethodService() {
     }
 
     private fun renderClipboardPanel(
-        theme: KeyboardPrefs.ThemeOption,
+        theme: KeyboardThemeColors,
         hasBgPhoto: Boolean,
         effectiveTextColor: Int,
         keyHeightDp: Int
