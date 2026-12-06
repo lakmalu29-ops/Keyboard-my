@@ -50,10 +50,8 @@ class SinhalaImeService : InputMethodService() {
     private lateinit var bgImageView: ImageView
     private lateinit var bgDimView: View
     private lateinit var rootLayout: LinearLayout
-    private lateinit var previewText: TextView
     private lateinit var emojiBtn: Button
     private lateinit var clipBtn: Button
-    private lateinit var modeBadge: Button
     private lateinit var settingsBtn: Button
     private lateinit var suggestionStrip: LinearLayout
     private lateinit var keysContainer: LinearLayout
@@ -160,20 +158,11 @@ class SinhalaImeService : InputMethodService() {
             }
         }
 
-        // Top Bar: Live Preview + Mode Badge + Settings Icon
+        // Single Compact Top Bar: [😊] [3 Suggestion Chips] [📋] [⚙]
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(2), dp(6), dp(4))
-        }
-
-        previewText = TextView(this).apply {
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            text = "සිංග්ලිශ් (Singlish Ready)"
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setPadding(dp(4), dp(3), dp(4), dp(4))
         }
 
         emojiBtn = Button(this).apply {
@@ -185,13 +174,19 @@ class SinhalaImeService : InputMethodService() {
             minimumWidth = 0
             minHeight = 0
             minimumHeight = 0
-            layoutParams = LinearLayout.LayoutParams(dp(34), dp(32))
-                .apply { setMargins(dp(4), 0, dp(4), 0) }
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+                .apply { setMargins(0, 0, dp(4), 0) }
             setOnClickListener {
                 feedback(it)
                 panelMode = if (panelMode == PanelMode.EMOJI) PanelMode.NONE else PanelMode.EMOJI
                 renderKeys()
             }
+        }
+
+        suggestionStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f)
         }
 
         clipBtn = Button(this).apply {
@@ -203,26 +198,14 @@ class SinhalaImeService : InputMethodService() {
             minimumWidth = 0
             minHeight = 0
             minimumHeight = 0
-            layoutParams = LinearLayout.LayoutParams(dp(34), dp(32))
-                .apply { setMargins(0, 0, dp(4), 0) }
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+                .apply { setMargins(dp(4), 0, dp(4), 0) }
             setOnClickListener {
                 feedback(it)
                 ClipboardHistory.syncFromSystem(this@SinhalaImeService)
                 panelMode = if (panelMode == PanelMode.CLIPBOARD) PanelMode.NONE else PanelMode.CLIPBOARD
                 renderKeys()
             }
-        }
-
-        modeBadge = Button(this).apply {
-            text = "සිංහල"
-            textSize = 12f
-            isAllCaps = false
-            setPadding(dp(12), dp(4), dp(12), dp(4))
-            minHeight = 0
-            minimumHeight = 0
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32))
-                .apply { setMargins(0, 0, dp(6), 0) }
-            setOnClickListener { toggleLanguage() }
         }
 
         settingsBtn = Button(this).apply {
@@ -234,24 +217,15 @@ class SinhalaImeService : InputMethodService() {
             minimumWidth = 0
             minHeight = 0
             minimumHeight = 0
-            layoutParams = LinearLayout.LayoutParams(dp(36), dp(32))
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
             setOnClickListener { openSettings() }
         }
 
-        topBar.addView(previewText)
         topBar.addView(emojiBtn)
+        topBar.addView(suggestionStrip)
         topBar.addView(clipBtn)
-        topBar.addView(modeBadge)
         topBar.addView(settingsBtn)
         rootLayout.addView(topBar)
-
-        // Word Suggestion Strip
-        suggestionStrip = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(2), dp(4), dp(4))
-        }
-        rootLayout.addView(suggestionStrip)
 
         keysContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -390,9 +364,6 @@ class SinhalaImeService : InputMethodService() {
         val effectiveTextHex = if (customFontHex.isNotEmpty()) customFontHex else if (hasBgPhoto) "#FFFFFF" else theme.textHex
         val effectiveTextColor = Color.parseColor(effectiveTextHex)
 
-        previewText.setTextColor(Color.parseColor(theme.accentHex))
-        modeBadge.setTextColor(Color.parseColor("#0B1120"))
-        modeBadge.background = pillDrawable(Color.parseColor(theme.accentHex))
         val topBtnBg = if (hasBgPhoto) Color.parseColor("#AA111827") else Color.parseColor(theme.specialKeyHex)
         val activeTabBg = Color.parseColor(theme.accentHex)
         emojiBtn.background = pillDrawable(if (panelMode == PanelMode.EMOJI) activeTabBg else topBtnBg)
@@ -509,13 +480,7 @@ class SinhalaImeService : InputMethodService() {
             keysContainer.addView(rowLayout)
         }
 
-        if (::modeBadge.isInitialized) {
-            modeBadge.text = when (mode) {
-                KeyboardMode.SINHALA -> "සිංහල"
-                KeyboardMode.ENGLISH -> "English"
-                KeyboardMode.SYMBOLS -> "123"
-            }
-        }
+
     }
 
     private fun feedback(view: View) {
@@ -670,19 +635,13 @@ class SinhalaImeService : InputMethodService() {
     }
 
     private fun updatePreviewAndSuggestions() {
-        if (!::previewText.isInitialized || !::suggestionStrip.isInitialized) return
+        if (!::suggestionStrip.isInitialized) return
 
         val sinhalaPreview = if (singlishBuffer.isNotEmpty()) SinglishConverter.toSinhala(singlishBuffer.toString()) else ""
-        previewText.text = when {
-            mode == KeyboardMode.ENGLISH -> "English Mode"
-            mode == KeyboardMode.SYMBOLS -> "Symbols"
-            singlishBuffer.isNotEmpty() -> "$singlishBuffer → $sinhalaPreview"
-            else -> "සිංග්ලිශ් (Singlish Ready)"
-        }
 
         suggestionStrip.removeAllViews()
         if (!KeyboardPrefs.getShowSuggestions(this) || mode == KeyboardMode.SYMBOLS) {
-            suggestionStrip.visibility = View.GONE
+            suggestionStrip.visibility = View.INVISIBLE
             return
         }
         suggestionStrip.visibility = View.VISIBLE
@@ -705,11 +664,11 @@ class SinhalaImeService : InputMethodService() {
                 ellipsize = TextUtils.TruncateAt.END
                 setTextColor(chipText)
                 background = pillDrawable(chipBg)
-                setPadding(dp(8), dp(2), dp(8), dp(2))
+                setPadding(dp(6), dp(2), dp(6), dp(2))
                 minHeight = 0
                 minimumHeight = 0
                 layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply {
-                    setMargins(dp(3), 0, dp(3), 0)
+                    setMargins(dp(2), 0, dp(2), 0)
                 }
                 setOnClickListener {
                     feedback(it)
