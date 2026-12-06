@@ -1,9 +1,11 @@
 package com.dileekey.app
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
@@ -43,10 +45,13 @@ class SinhalaImeService : InputMethodService() {
     private val singlishBuffer = StringBuilder()
     private val englishWordBuffer = StringBuilder()
     private var lastCommittedWord: String? = null
+    private var cachedBgBitmap: Bitmap? = null
+    private var cachedBgTs: Long = -1L
     private var lastAutoCorrectOriginal: String? = null
     private var lastAutoCorrectReplaced: String? = null
 
     private lateinit var rootFrame: FrameLayout
+    private lateinit var snowfallView: SnowfallView
     private lateinit var bgImageView: ImageView
     private lateinit var bgDimView: View
     private lateinit var rootLayout: LinearLayout
@@ -179,12 +184,18 @@ class SinhalaImeService : InputMethodService() {
             if (bgImageView.layoutParams.height != h) {
                 bgImageView.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, h)
                 bgDimView.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, h)
+                snowfallView.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, h)
             }
+        }
+
+        snowfallView = SnowfallView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0)
         }
 
         rootFrame.addView(bgImageView)
         rootFrame.addView(bgDimView)
         rootFrame.addView(rootLayout)
+        rootFrame.addView(snowfallView)
 
         renderKeys()
         updatePreviewAndSuggestions()
@@ -262,6 +273,9 @@ class SinhalaImeService : InputMethodService() {
 
     private fun renderKeys() {
         if (!::keysContainer.isInitialized) return
+        if (::snowfallView.isInitialized) {
+            snowfallView.setSnowEnabled(KeyboardPrefs.getSnowEffect(this) && RemoteConfigManager.isSnowAllowed(this))
+        }
         keysContainer.removeAllViews()
 
         val themeIdx = KeyboardPrefs.getThemeIndex(this)
@@ -276,7 +290,12 @@ class SinhalaImeService : InputMethodService() {
         val hasBgPhoto = bgFile.exists() && bgFile.length() > 0L
 
         if (hasBgPhoto) {
-            val bmp = BitmapFactory.decodeFile(bgFile.absolutePath)
+            val ts = getSharedPreferences(KeyboardPrefs.PREF_NAME, Context.MODE_PRIVATE).getLong("bg_image_ts", 0L)
+            if (cachedBgBitmap == null || cachedBgTs != ts) {
+                cachedBgBitmap = BitmapFactory.decodeFile(bgFile.absolutePath)
+                cachedBgTs = ts
+            }
+            val bmp = cachedBgBitmap
             if (bmp != null) {
                 val opacityPct = KeyboardPrefs.getKeyOpacityPercent(this)
                 val dimAlpha = (opacityPct * 0.9f).toInt().coerceIn(0, 120)
@@ -457,6 +476,24 @@ class SinhalaImeService : InputMethodService() {
         }
     }
 
+    private fun isSinhalaSign(ch: Char): Boolean {
+        return ch in '්'..'ෳ' || ch == 'ං' || ch == 'ඃ'
+    }
+
+    private fun deleteLastSinhalaSyllable(s: String): String {
+        var i = s.length
+        if (i == 0) return ""
+        while (i > 0 && isSinhalaSign(s[i - 1])) {
+            i--
+        }
+        if (i > 0) i--
+        while (i >= 2 && s[i - 1] == '‍' && s[i - 2] == '්') {
+            i -= 2
+            if (i > 0) i--
+        }
+        return s.substring(0, i)
+    }
+
     private fun performBackspace() {
         val ic = currentInputConnection ?: return
         val orig = lastAutoCorrectOriginal
@@ -473,18 +510,42 @@ class SinhalaImeService : InputMethodService() {
         lastAutoCorrectOriginal = null
         lastAutoCorrectReplaced = null
         if (mode == KeyboardMode.SINHALA && singlishBuffer.isNotEmpty()) {
-            singlishBuffer.deleteCharAt(singlishBuffer.length - 1)
-            if (singlishBuffer.isEmpty()) {
+            val currentSi = SinglishConverter.toSinhala(singlishBuffer.toString())
+            val targetSi = deleteLastSinhalaSyllable(currentSi)
+            if (targetSi.isEmpty()) {
+                singlishBuffer.clear()
                 ic.setComposingText("", 1)
             } else {
-                ic.setComposingText(SinglishConverter.toSinhala(singlishBuffer.toString()), 1)
+                while (singlishBuffer.isNotEmpty()) {
+                    singlishBuffer.deleteCharAt(singlishBuffer.length - 1)
+                    val nowSi = SinglishConverter.toSinhala(singlishBuffer.toString())
+                    if (nowSi == targetSi || nowSi.length <= targetSi.length) {
+                        break
+                    }
+                }
+                if (singlishBuffer.isEmpty()) {
+                    ic.setComposingText("", 1)
+                } else {
+                    ic.setComposingText(SinglishConverter.toSinhala(singlishBuffer.toString()), 1)
+                }
             }
             updatePreviewAndSuggestions()
         } else {
             if (englishWordBuffer.isNotEmpty()) {
                 englishWordBuffer.deleteCharAt(englishWordBuffer.length - 1)
             }
-            ic.deleteSurroundingText(1, 0)
+            if (mode == KeyboardMode.SINHALA) {
+                val before = ic.getTextBeforeCursor(6, 0)?.toString() ?: ""
+                if (before.isNotEmpty()) {
+                    val after = deleteLastSinhalaSyllable(before)
+                    val delCount = (before.length - after.length).coerceAtLeast(1)
+                    ic.deleteSurroundingText(delCount, 0)
+                } else {
+                    ic.deleteSurroundingText(1, 0)
+                }
+            } else {
+                ic.deleteSurroundingText(1, 0)
+            }
             updatePreviewAndSuggestions()
         }
     }
@@ -1056,7 +1117,17 @@ class SinhalaImeService : InputMethodService() {
                     setOnClickListener {
                         feedback(it)
                         commitBuffer(applyAutoCorrect = false)
-                        currentInputConnection?.commitText(item, 1)
+                        val ic = currentInputConnection
+                        if (ic != null) {
+                            runCatching {
+                                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("DileeKey", item))
+                            }
+                            val pasted = ic.performContextMenuAction(android.R.id.paste)
+                            if (!pasted) {
+                                ic.commitText(item, 1)
+                            }
+                        }
                         panelMode = PanelMode.NONE
                         renderKeys()
                     }

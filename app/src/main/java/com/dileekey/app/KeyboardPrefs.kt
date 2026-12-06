@@ -107,6 +107,13 @@ object KeyboardPrefs {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putInt("key_opacity", value.coerceIn(0, 100)).apply()
     }
 
+    fun getSnowEffect(context: Context): Boolean =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getBoolean("snow_effect", true)
+
+    fun setSnowEffect(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("snow_effect", enabled).apply()
+    }
+
     fun getShowSuggestions(context: Context): Boolean =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getBoolean("show_suggestions", true)
 

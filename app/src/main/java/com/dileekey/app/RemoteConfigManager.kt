@@ -71,6 +71,8 @@ object RemoteConfigManager {
 
     fun isAppEnabled(context: Context): Boolean = getObj(context).optBoolean("app_enabled", true)
 
+    fun isSnowAllowed(context: Context): Boolean = getObj(context).optBoolean("snow_effect", true)
+
     fun getDisabledMessage(context: Context): String =
         getObj(context).optString("disabled_message", "මෙම Dilee Key සංස්කරණය තාවකාලිකව අක්‍රිය කර ඇත.")
 

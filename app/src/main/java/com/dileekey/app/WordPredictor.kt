@@ -197,6 +197,8 @@ object WordPredictor {
     @Volatile private var siTopList = emptyList<String>()
     @Volatile private var siPhoneticIndex = HashMap<String, MutableList<String>>()
     @Volatile private var enDict = LinkedHashMap<String, Int>()
+    @Volatile private var siPrefixIndex = HashMap<Char, MutableList<String>>()
+    @Volatile private var enPrefixIndex = HashMap<Char, MutableList<String>>()
 
     private var cachedFreq: MutableMap<String, Int>? = null
     private var cachedRecent: MutableList<String>? = null
@@ -272,10 +274,28 @@ object WordPredictor {
             if (!newEnDict.containsKey(w)) newEnDict[w] = 500
         }
 
+        val newSiPrefix = HashMap<Char, MutableList<String>>(64)
+        var pCount = 0
+        for (w in newSiDict.keys) {
+            if (pCount >= 60_000) break
+            val fc = w[0]
+            val list = newSiPrefix.getOrPut(fc) { ArrayList(64) }
+            if (list.size < 400) list.add(w)
+            pCount++
+        }
+        val newEnPrefix = HashMap<Char, MutableList<String>>(32)
+        for (w in newEnDict.keys) {
+            val fc = w[0].lowercaseChar()
+            val list = newEnPrefix.getOrPut(fc) { ArrayList(64) }
+            if (list.size < 400) list.add(w)
+        }
+
         siDict = newSiDict
         siTopList = newSiDict.keys.take(25_000)
         siPhoneticIndex = newPhonetic
         enDict = newEnDict
+        siPrefixIndex = newSiPrefix
+        enPrefixIndex = newEnPrefix
     }
 
     @Synchronized
@@ -510,21 +530,18 @@ object WordPredictor {
         }
 
         if (results.size < 3) {
-            val corpus = if (isSinhala) {
-                if (siDict.isNotEmpty()) siDict.keys else fallbackSinhalaWords
+            val pool: List<String> = if (isSinhala) {
+                siPrefixIndex[q[0]] ?: fallbackSinhalaWords
             } else {
-                if (enDict.isNotEmpty()) enDict.keys else fallbackEnglishWords
+                enPrefixIndex[q[0].lowercaseChar()] ?: fallbackEnglishWords
             }
-            var scanned = 0
-            for (w in corpus) {
+            for (w in pool) {
                 val match = w != q && (w.startsWith(q, ignoreCase = !isSinhala) ||
                     (isSinhala && qAlt != q && w.startsWith(qAlt)))
                 if (match && !results.contains(w)) {
                     results.add(w)
                     if (results.size >= 3) break
                 }
-                scanned++
-                if (scanned >= 50_000) break
             }
         }
 

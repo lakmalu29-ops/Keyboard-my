@@ -98,6 +98,7 @@ fun SetupAndSettingsScreen() {
     var sound by remember { mutableStateOf(KeyboardPrefs.getSound(context)) }
     var autoCorrect by remember { mutableStateOf(KeyboardPrefs.getAutoCorrect(context)) }
     var showSuggestions by remember { mutableStateOf(KeyboardPrefs.getShowSuggestions(context)) }
+    var snowEffect by remember { mutableStateOf(KeyboardPrefs.getSnowEffect(context)) }
 
     var screenMode by remember { mutableStateOf("HOME") }
     var remoteTick by remember { mutableStateOf(0) }
@@ -508,7 +509,11 @@ fun SetupAndSettingsScreen() {
                     showSuggestions = it
                     KeyboardPrefs.setShowSuggestions(context, it)
                 }
-                SettingToggle("Sinhala Auto-Correct on Space", autoCorrect) {
+                SettingToggle("Christmas Snowfall ❄️ (හිමතුහින)", snowEffect) {
+                snowEffect = it
+                KeyboardPrefs.setSnowEffect(context, it)
+            }
+            SettingToggle("Sinhala Auto-Correct on Space", autoCorrect) {
                     autoCorrect = it
                     KeyboardPrefs.setAutoCorrect(context, it)
                 }

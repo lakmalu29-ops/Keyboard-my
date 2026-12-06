@@ -1,5 +1,6 @@
 {
   "app_enabled": true,
+  "snow_effect": true,
   "disabled_message": "මෙම Dilee Key සංස්කරණය තාවකාලිකව අක්‍රිය කර ඇත.",
   "notice_banner": "",
   "latest_version_code": 1,
