@@ -199,7 +199,7 @@ fun SetupAndSettingsScreen() {
                 }
                 Column {
                     Text(
-                        text = if (screenMode != "HOME") "KEYBOARD SETTINGS" else "DILEE KEY",
+                        text = if (screenMode != "HOME") "D BOARD SETTINGS" else "D BOARD",
                         color = AccentCyan,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -223,7 +223,7 @@ fun SetupAndSettingsScreen() {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("Dilee Key Disabled", color = Color(0xFFF87171), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("D Board Disabled", color = Color(0xFFF87171), fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text(disabledMsg, color = TextMain, fontSize = 14.sp)
             }
         } else if (screenMode == "HOME") {

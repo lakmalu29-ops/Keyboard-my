@@ -34,6 +34,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 
 class SinhalaImeService : InputMethodService() {
 
@@ -1120,6 +1121,34 @@ class SinhalaImeService : InputMethodService() {
         keysContainer.addView(scroll)
     }
 
+    private fun pasteTextSmartly(text: String) {
+        val ic = currentInputConnection ?: return
+        runCatching {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.setPrimaryClip(ClipData.newPlainText("D Board", text))
+        }
+        val pkg = currentInputEditorInfo?.packageName?.lowercase() ?: ""
+        val isBrowser = pkg.contains("chrome") || pkg.contains("firefox") || pkg.contains("brave") ||
+            pkg.contains("opera") || pkg.contains("edge") || pkg.contains("browser")
+        if (!isBrowser) {
+            if (ic.performContextMenuAction(android.R.id.paste)) return
+        }
+        // Chunked commitText (8 chars every 20ms) prevents xterm.js / mobile browser terminals from dropping chars
+        val chunkSize = 8
+        var idx = 0
+        fun sendNextChunk() {
+            val conn = currentInputConnection ?: return
+            if (idx >= text.length) return
+            val end = (idx + chunkSize).coerceAtMost(text.length)
+            conn.commitText(text.substring(idx, end), 1)
+            idx = end
+            if (idx < text.length) {
+                repeatHandler.postDelayed({ sendNextChunk() }, 20L)
+            }
+        }
+        sendNextChunk()
+    }
+
     private fun renderClipboardPanel(
         theme: KeyboardThemeColors,
         hasBgPhoto: Boolean,
@@ -1238,17 +1267,7 @@ class SinhalaImeService : InputMethodService() {
                     setOnClickListener {
                         feedback(it)
                         commitBuffer(applyAutoCorrect = false)
-                        val ic = currentInputConnection
-                        if (ic != null) {
-                            runCatching {
-                                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                cm?.setPrimaryClip(ClipData.newPlainText("DileeKey", item))
-                            }
-                            val pasted = ic.performContextMenuAction(android.R.id.paste)
-                            if (!pasted) {
-                                ic.commitText(item, 1)
-                            }
-                        }
+                        pasteTextSmartly(item)
                         panelMode = PanelMode.NONE
                         renderKeys()
                     }
@@ -1272,7 +1291,31 @@ class SinhalaImeService : InputMethodService() {
                     }
                 }
 
+                val copyItemBtn = Button(this).apply {
+                    text = "📄"
+                    textSize = 14f
+                    setTextColor(effectiveTextColor)
+                    background = pillDrawable(panelBg)
+                    setPadding(0, 0, 0, 0)
+                    minWidth = 0
+                    minimumWidth = 0
+                    minHeight = 0
+                    minimumHeight = 0
+                    layoutParams = LinearLayout.LayoutParams(dp(36), dp(38)).apply {
+                        setMargins(0, 0, dp(4), 0)
+                    }
+                    setOnClickListener {
+                        feedback(it)
+                        runCatching {
+                            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("D Board", item))
+                        }
+                        Toast.makeText(this@SinhalaImeService, "Copied!", Toast.LENGTH_SHORT).show()
+                    }
+                }
+
                 itemRow.addView(card)
+                itemRow.addView(copyItemBtn)
                 itemRow.addView(delItemBtn)
                 listCol.addView(itemRow)
             }
