@@ -650,7 +650,17 @@ class SinhalaImeService : InputMethodService() {
                 lastAutoCorrectReplaced = null
                 commitBuffer(applyAutoCorrect = KeyboardPrefs.getAutoCorrect(this))
                 if (englishWordBuffer.isNotEmpty()) {
-                    val enW = englishWordBuffer.toString(); WordPredictor.learnWord(this, enW, prevWord = lastCommittedWord); lastCommittedWord = enW
+                    var enW = englishWordBuffer.toString()
+                    if (KeyboardPrefs.getAutoCorrect(this)) {
+                        val correctedEn = WordPredictor.autoCorrectEnglish(this, enW)
+                        if (correctedEn != enW) {
+                            ic.deleteSurroundingText(enW.length, 0)
+                            ic.commitText(correctedEn, 1)
+                            enW = correctedEn
+                        }
+                    }
+                    WordPredictor.learnWord(this, enW, prevWord = lastCommittedWord)
+                    lastCommittedWord = enW
                     englishWordBuffer.clear()
                 }
                 ic.commitText(" ", 1)
@@ -784,7 +794,7 @@ class SinhalaImeService : InputMethodService() {
 
         val sinhalaPreview = if (singlishBuffer.isNotEmpty()) SinglishConverter.toSinhala(singlishBuffer.toString()) else ""
         val prefix = if (mode == KeyboardMode.SINHALA) sinhalaPreview else englishWordBuffer.toString()
-        val showSug = KeyboardPrefs.getShowSuggestions(this) && mode != KeyboardMode.SYMBOLS && prefix.isNotEmpty() && panelMode == PanelMode.NONE
+        val showSug = KeyboardPrefs.getShowSuggestions(this) && mode != KeyboardMode.SYMBOLS && (prefix.isNotEmpty() || lastCommittedWord != null) && panelMode == PanelMode.NONE
         val suggestions = if (showSug) WordPredictor.getSuggestions(this, prefix, mode == KeyboardMode.SINHALA, lastCommittedWord) else emptyList()
 
         if (suggestions.isNotEmpty()) {

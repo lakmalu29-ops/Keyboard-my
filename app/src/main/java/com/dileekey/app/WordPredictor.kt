@@ -182,6 +182,25 @@ object WordPredictor {
         "විශේස" to "විශේෂ"
     )
 
+    private val builtInNextWords = mapOf(
+        "ගූඩ්" to listOf("මෝනිං", "නයිට්", "ලක්"),
+        "ගුඩ්" to listOf("මෝනිං", "නයිට්", "ලක්"),
+        "සුභ" to listOf("උදෑසනක්", "රාත්‍රියක්", "දවසක්"),
+        "කොහොමද" to listOf("ඉතින්", "මචං", "ඔයාට"),
+        "ඔයා" to listOf("කොහොමද", "මොකද", "ඉන්නවද"),
+        "මම" to listOf("ගෙදර", "යනවා", "එනවා"),
+        "අපි" to listOf("යමු", "බලමු", "කතා"),
+        "බොහොම" to listOf("ස්තූතියි", "හොඳයි", "පින්"),
+        "හැමෝටම" to listOf("සුභ", "ආයුබෝවන්", "ස්තූතියි"),
+        "තැන්ක්" to listOf("යූ"),
+        "good" to listOf("morning", "night", "luck"),
+        "thank" to listOf("you", "god"),
+        "happy" to listOf("birthday", "new", "anniversary"),
+        "how" to listOf("are", "is", "much"),
+        "what" to listOf("is", "are", "about"),
+        "see" to listOf("you", "soon", "later")
+    )
+
     private val fallbackEnglishWords = listOf(
         "hello", "thanks", "thank", "please", "sorry", "good", "morning", "night",
         "how", "are", "you", "what", "when", "where", "why", "okay", "yes", "no",
@@ -221,7 +240,7 @@ object WordPredictor {
 
     private fun loadBundledDictionaries(context: Context) {
         val newSiDict = LinkedHashMap<String, Int>(300_000)
-        val newPhonetic = HashMap<String, MutableList<String>>(120_000)
+        val newPhonetic = HashMap<String, MutableList<String>>(50_000)
 
         runCatching {
             context.assets.open("si_dict.txt").bufferedReader(Charsets.UTF_8).use { reader ->
@@ -246,7 +265,7 @@ object WordPredictor {
 
         var indexed = 0
         for (w in newSiDict.keys) {
-            if (indexed >= 120_000) break
+            if (indexed >= 50_000) break
             val pk = phoneticKey(w)
             if (pk.isNotEmpty()) {
                 val list = newPhonetic.getOrPut(pk) { ArrayList(2) }
@@ -491,7 +510,25 @@ object WordPredictor {
         val q = prefix.trim()
 
         if (q.isEmpty()) {
-            return emptyList()
+            val prevClean = prevWord?.trim() ?: return emptyList()
+            if (prevClean.isEmpty()) return emptyList()
+            val results = ArrayList<String>(3)
+            val userNexts = (bigrams[prevClean] ?: bigrams[prevClean.lowercase()])?.entries
+                ?.filter { if (isSinhala) containsSinhala(it.key) else !containsSinhala(it.key) }
+                ?.sortedByDescending { it.value }
+                ?.map { it.key }
+                .orEmpty()
+            for (n in userNexts) {
+                if (results.size >= 3) break
+                if (!results.contains(n)) results.add(n)
+            }
+            val builtIns = builtInNextWords[prevClean] ?: builtInNextWords[prevClean.lowercase()].orEmpty()
+            for (b in builtIns) {
+                if (results.size >= 3) break
+                val langOk = if (isSinhala) containsSinhala(b) else !containsSinhala(b)
+                if (langOk && !results.contains(b)) results.add(b)
+            }
+            return results.take(3)
         }
 
         val results = ArrayList<String>(4)
@@ -557,7 +594,7 @@ object WordPredictor {
         RemoteConfigManager.getExtraTypos(context)[w]?.let { return it }
         typoCorrections[w]?.let { return it }
 
-        // 2. Trailing Singlish shorthand fixes (e.g. හොඩය් -> හොඳයි, කරන්න් -> කරන්න)
+        // 2. Trailing Singlish shorthand & suffix fixes (e.g. හොඩය් -> හොඳයි, කරන්න් -> කරන්න, ලියනව -> ලියනවා, කරන්නෙ -> කරන්නේ)
         val normalizedCandidates = mutableListOf(w)
         if (w.endsWith("ය\u0DCA")) {
             normalizedCandidates.add(w.dropLast(1) + "\u0DD2")
@@ -565,12 +602,26 @@ object WordPredictor {
         if (w.endsWith("\u0DCA") && w.length >= 3) {
             normalizedCandidates.add(w.dropLast(1))
         }
+        if (w.endsWith("නව") && w.length >= 4) {
+            normalizedCandidates.add(w + "\u0DCF")
+        }
+        if (w.endsWith("න්නෙ") && w.length >= 5) {
+            normalizedCandidates.add(w.dropLast(1) + "\u0DDA")
+        }
+        if (w.endsWith("ගෙ") && w.length >= 3) {
+            normalizedCandidates.add(w.dropLast(1) + "\u0DDA")
+        }
         for (candW in normalizedCandidates) {
             typoCorrections[candW]?.let { return it }
         }
 
         val freq = loadFreq(context)
         if ((freq[w] ?: 0) >= 2) return w
+        for (candW in normalizedCandidates) {
+            if (candW != w && (siDict[candW] ?: 0) > (siDict[w] ?: 0) * 3 && (siDict[candW] ?: 0) >= 20) {
+                return candW
+            }
+        }
         if (siDict.containsKey(w) || fallbackSinhalaWords.contains(w)) return w
 
         for (candW in normalizedCandidates) {
@@ -647,6 +698,32 @@ object WordPredictor {
         }
 
         return bestMatch ?: w
+    }
+
+    fun autoCorrectEnglish(context: Context, word: String): String {
+        initAsync(context)
+        val w = word.trim()
+        if (w.length < 3) return w
+        val lower = w.lowercase()
+        val freq = loadFreq(context)
+        if ((freq[w] ?: 0) >= 2 || (freq[lower] ?: 0) >= 2) return w
+        if (enDict.containsKey(lower) || fallbackEnglishWords.contains(lower)) return w
+
+        val pool = enPrefixIndex[lower[0]] ?: fallbackEnglishWords
+        var best: String? = null
+        var bestFreq = -1
+        for (cand in pool) {
+            if (kotlin.math.abs(cand.length - lower.length) > 1) continue
+            if (damerauLevenshtein(lower, cand) == 1) {
+                val f = enDict[cand] ?: 10
+                if (f > bestFreq) {
+                    bestFreq = f
+                    best = cand
+                }
+            }
+        }
+        if (best == null) return w
+        return if (w[0].isUpperCase()) best.replaceFirstChar { it.uppercase() } else best
     }
 
     private fun pickBestCandidate(cands: List<String>, freq: Map<String, Int>): String {
