@@ -12,6 +12,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -102,6 +103,7 @@ fun SetupAndSettingsScreen() {
     var snowEffect by remember { mutableStateOf(KeyboardPrefs.getSnowEffect(context)) }
 
     var screenMode by remember { mutableStateOf("HOME") }
+    BackHandler(enabled = screenMode != "HOME") { screenMode = "HOME" }
     var remoteTick by remember { mutableStateOf(0) }
 
     LaunchedEffect(Unit) {
@@ -175,6 +177,7 @@ fun SetupAndSettingsScreen() {
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
+            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -386,7 +389,7 @@ fun SetupAndSettingsScreen() {
                         keyHeight = it
                         KeyboardPrefs.setKeyHeightDp(context, it.roundToInt())
                     },
-                    valueRange = 44f..68f
+                    valueRange = 40f..62f
                 )
 
                 Text("Letter Size: ${fontSize.roundToInt()} sp", color = TextMain, fontSize = 13.sp)

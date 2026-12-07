@@ -519,16 +519,16 @@ object WordPredictor {
                 ?.map { it.key }
                 .orEmpty()
             for (n in userNexts) {
-                if (results.size >= 3) break
+                if (results.size >= 6) break
                 if (!results.contains(n)) results.add(n)
             }
             val builtIns = builtInNextWords[prevClean] ?: builtInNextWords[prevClean.lowercase()].orEmpty()
             for (b in builtIns) {
-                if (results.size >= 3) break
+                if (results.size >= 6) break
                 val langOk = if (isSinhala) containsSinhala(b) else !containsSinhala(b)
                 if (langOk && !results.contains(b)) results.add(b)
             }
-            return results.take(3)
+            return results.take(6)
         }
 
         val results = ArrayList<String>(4)
@@ -555,18 +555,18 @@ object WordPredictor {
             .map { it.key }
 
         for (m in learnedMatches) {
-            if (results.size >= 3) break
+            if (results.size >= 6) break
             if (!results.contains(m)) results.add(m)
         }
 
-        if (isSinhala && results.size < 3 && !siDict.containsKey(q)) {
+        if (isSinhala && results.size < 6 && !siDict.containsKey(q)) {
             val corrected = autoCorrectSinhala(context, q)
             if (corrected != q && !results.contains(corrected)) {
                 results.add(corrected)
             }
         }
 
-        if (results.size < 3) {
+        if (results.size < 6) {
             val pool: List<String> = if (isSinhala) {
                 siPrefixIndex[q[0]] ?: fallbackSinhalaWords
             } else {
@@ -577,12 +577,12 @@ object WordPredictor {
                     (isSinhala && qAlt != q && w.startsWith(qAlt)))
                 if (match && !results.contains(w)) {
                     results.add(w)
-                    if (results.size >= 3) break
+                    if (results.size >= 6) break
                 }
             }
         }
 
-        return results.take(3)
+        return results.take(6)
     }
 
     fun autoCorrectSinhala(context: Context, word: String): String {

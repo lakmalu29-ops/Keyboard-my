@@ -158,7 +158,7 @@ class SinhalaImeService : InputMethodService() {
                     @Suppress("DEPRECATION")
                     insets.systemWindowInsetBottom
                 }
-                v.setPadding(dp(6), dp(6), dp(6), maxOf(navBottom, dp(28)))
+                v.setPadding(dp(6), dp(4), dp(6), maxOf(navBottom, dp(22)))
                 insets
             }
         }
@@ -228,6 +228,7 @@ class SinhalaImeService : InputMethodService() {
     override fun onWindowHidden() {
         super.onWindowHidden()
         panelMode = PanelMode.NONE
+        emojiCategory = 0
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -328,7 +329,7 @@ class SinhalaImeService : InputMethodService() {
         val isLightTheme = (theme.name == "Light Clean")
         val keyHeightDp = KeyboardPrefs.getKeyHeightDp(this)
         val fontSizeSp = KeyboardPrefs.getFontSizeSp(this)
-        val showNumberRow = KeyboardPrefs.getShowNumberRow(this)
+        val showNumberRow = false
         val customFontHex = KeyboardPrefs.getFontColorHex(this)
 
         val bgFile = KeyboardPrefs.getBgImageFile(this)
@@ -411,7 +412,7 @@ class SinhalaImeService : InputMethodService() {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { setMargins(0, dp(5), 0, dp(5)) }
+                ).apply { setMargins(0, dp(3), 0, dp(3)) }
             }
 
             val isHomeRow = (row.size == 9 && row[0] == "a")
@@ -461,13 +462,18 @@ class SinhalaImeService : InputMethodService() {
                         else -> fontSizeSp
                     }
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
-                    background = pillDrawable(keyBgInt, if (key == "ENTER") 24 else 10)
+                    background = pillDrawable(keyBgInt, when (key) { "ENTER" -> 22; "SPACE" -> 18; else -> 10 })
                     setPadding(0, 0, 0, 0)
                     minWidth = 0
                     minimumWidth = 0
                     minHeight = 0
                     minimumHeight = 0
-                    val h = if (isNumRow) dp(numRowHeightDp) else dp(keyHeightDp)
+                    val h = when {
+                        key == "ENTER" -> (dp(keyHeightDp) - dp(4)).coerceAtLeast(dp(38))
+                        key == "SPACE" -> (dp(keyHeightDp) - dp(6)).coerceAtLeast(dp(36))
+                        isNumRow -> dp(numRowHeightDp)
+                        else -> dp(keyHeightDp)
+                    }
                     layoutParams = LinearLayout.LayoutParams(0, h, weight).apply {
                         setMargins(dp(3), 0, dp(3), 0)
                     }
@@ -649,10 +655,10 @@ class SinhalaImeService : InputMethodService() {
             "SPACE" -> {
                 lastAutoCorrectOriginal = null
                 lastAutoCorrectReplaced = null
-                commitBuffer(applyAutoCorrect = KeyboardPrefs.getAutoCorrect(this))
+                commitBuffer(applyAutoCorrect = false)
                 if (englishWordBuffer.isNotEmpty()) {
                     var enW = englishWordBuffer.toString()
-                    if (KeyboardPrefs.getAutoCorrect(this)) {
+                    if (false) {
                         val correctedEn = WordPredictor.autoCorrectEnglish(this, enW)
                         if (correctedEn != enW) {
                             ic.deleteSurroundingText(enW.length, 0)
@@ -671,7 +677,7 @@ class SinhalaImeService : InputMethodService() {
                 updatePreviewAndSuggestions()
             }
             "ENTER" -> {
-                commitBuffer(applyAutoCorrect = KeyboardPrefs.getAutoCorrect(this))
+                commitBuffer(applyAutoCorrect = false)
                 if (englishWordBuffer.isNotEmpty()) {
                     val enW = englishWordBuffer.toString(); WordPredictor.learnWord(this, enW, prevWord = lastCommittedWord); lastCommittedWord = enW
                     englishWordBuffer.clear()
@@ -692,7 +698,7 @@ class SinhalaImeService : InputMethodService() {
                     ic.setComposingText(sinhala, 1)
                     updatePreviewAndSuggestions()
                 } else {
-                    commitBuffer(applyAutoCorrect = KeyboardPrefs.getAutoCorrect(this))
+                    commitBuffer(applyAutoCorrect = false)
                     if (mode == KeyboardMode.ENGLISH && outChar.length == 1 && outChar[0].isLetter()) {
                         englishWordBuffer.append(outChar)
                     } else {
@@ -799,28 +805,39 @@ class SinhalaImeService : InputMethodService() {
         val suggestions = if (showSug) WordPredictor.getSuggestions(this, prefix, mode == KeyboardMode.SINHALA, lastCommittedWord) else emptyList()
 
         if (suggestions.isNotEmpty()) {
+            val sugScroll = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f)
+            }
+            val sugRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
             for (word in suggestions) {
                 val chip = Button(this).apply {
                     text = word
                     isAllCaps = false
                     textSize = 13f
                     maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
                     setTextColor(effectiveTextColor)
                     background = pillDrawable(topBtnBg)
-                    setPadding(dp(6), dp(2), dp(6), dp(2))
+                    setPadding(dp(12), dp(2), dp(12), dp(2))
+                    minWidth = dp(72)
+                    minimumWidth = dp(72)
                     minHeight = 0
                     minimumHeight = 0
-                    layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply {
-                        setMargins(dp(2), 0, dp(2), 0)
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)).apply {
+                        setMargins(dp(3), 0, dp(3), 0)
                     }
                     setOnClickListener {
                         feedback(it)
                         applySuggestion(word)
                     }
                 }
-                topBar.addView(chip)
+                sugRow.addView(chip)
             }
+            sugScroll.addView(sugRow)
+            topBar.addView(sugScroll)
         } else {
             // Idle Helakuru-style bar: [⚙] [En] [සිං] [😊] [📋]
             topBar.addView(makeTopIconBtn("En", isActive = (mode == KeyboardMode.ENGLISH && panelMode == PanelMode.NONE), widthDp = 40) {
@@ -844,7 +861,12 @@ class SinhalaImeService : InputMethodService() {
                 }
             })
             topBar.addView(makeTopIconBtn("😊", isActive = (panelMode == PanelMode.EMOJI), widthDp = 38) {
-                panelMode = if (panelMode == PanelMode.EMOJI) PanelMode.NONE else PanelMode.EMOJI
+                if (panelMode == PanelMode.EMOJI) {
+                    panelMode = PanelMode.NONE
+                } else {
+                    emojiCategory = 0
+                    panelMode = PanelMode.EMOJI
+                }
                 renderKeys()
             })
             topBar.addView(makeTopIconBtn("📋", isActive = (panelMode == PanelMode.CLIPBOARD), widthDp = 38) {

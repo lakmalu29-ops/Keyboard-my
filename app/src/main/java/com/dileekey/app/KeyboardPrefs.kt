@@ -36,7 +36,7 @@ object KeyboardPrefs {
     )
 
     fun getKeyHeightDp(context: Context): Int =
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("key_height", 54)
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("key_height", 46)
 
     fun setKeyHeightDp(context: Context, value: Int) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putInt("key_height", value).apply()
@@ -72,7 +72,7 @@ object KeyboardPrefs {
     }
 
     fun getShowNumberRow(context: Context): Boolean =
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getBoolean("num_row", true)
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getBoolean("num_row", false)
 
     fun setShowNumberRow(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("num_row", enabled).apply()
@@ -94,7 +94,7 @@ object KeyboardPrefs {
 
 
     fun getAutoCorrect(context: Context): Boolean =
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getBoolean("auto_correct", true)
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getBoolean("auto_correct", false)
 
     fun setAutoCorrect(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("auto_correct", enabled).apply()
