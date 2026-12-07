@@ -16,6 +16,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
+import org.json.JSONArray
+import java.text.BreakIterator
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -222,6 +224,16 @@ class SinhalaImeService : InputMethodService() {
             capsMode != 0
     }
 
+    override fun onWindowHidden() {
+        super.onWindowHidden()
+        panelMode = PanelMode.NONE
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        super.onFinishInputView(finishingInput)
+        panelMode = PanelMode.NONE
+    }
+
     override fun onWindowShown() {
         super.onWindowShown()
         ClipboardHistory.syncFromSystem(this)
@@ -232,6 +244,7 @@ class SinhalaImeService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        panelMode = PanelMode.NONE
         RemoteConfigManager.fetchAsync(this) { if (::keysContainer.isInitialized) rootLayout.post { renderKeys() } }
         ClipboardHistory.syncFromSystem(this)
         repeatHandler.postDelayed({ ClipboardHistory.syncFromSystem(this) }, 180L)
@@ -538,6 +551,16 @@ class SinhalaImeService : InputMethodService() {
 
     private fun performBackspace() {
         val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) {
+            singlishBuffer.clear()
+            englishWordBuffer.clear()
+            lastAutoCorrectOriginal = null
+            lastAutoCorrectReplaced = null
+            ic.commitText("", 1)
+            updatePreviewAndSuggestions()
+            return
+        }
         val orig = lastAutoCorrectOriginal
         val repl = lastAutoCorrectReplaced
         if (orig != null && repl != null && singlishBuffer.isEmpty()) {
@@ -576,17 +599,23 @@ class SinhalaImeService : InputMethodService() {
             if (englishWordBuffer.isNotEmpty()) {
                 englishWordBuffer.deleteCharAt(englishWordBuffer.length - 1)
             }
-            if (mode == KeyboardMode.SINHALA) {
-                val before = ic.getTextBeforeCursor(6, 0)?.toString() ?: ""
-                if (before.isNotEmpty()) {
+            val before = ic.getTextBeforeCursor(16, 0)?.toString() ?: ""
+            if (before.isNotEmpty()) {
+                val lastCh = before.last()
+                val delCount = if (mode == KeyboardMode.SINHALA && (lastCh in '\u0D80'..'\u0DFF' || lastCh == '\u200D')) {
                     val after = deleteLastSinhalaSyllable(before)
-                    val delCount = (before.length - after.length).coerceAtLeast(1)
-                    ic.deleteSurroundingText(delCount, 0)
+                    (before.length - after.length).coerceAtLeast(1)
                 } else {
-                    ic.deleteSurroundingText(1, 0)
+                    val bi = BreakIterator.getCharacterInstance()
+                    bi.setText(before)
+                    val prev = bi.preceding(before.length)
+                    if (prev != BreakIterator.DONE) (before.length - prev).coerceAtLeast(1) else 1
                 }
+                ic.deleteSurroundingText(delCount, 0)
             } else {
                 ic.deleteSurroundingText(1, 0)
+            }
+            if (mode == KeyboardMode.ENGLISH) {
                 val prevShift = isShift
                 updateAutoShift()
                 if (isShift != prevShift) renderKeys()
@@ -818,6 +847,34 @@ class SinhalaImeService : InputMethodService() {
         }
     }
 
+    private fun getRecentEmojis(): List<String> {
+        val raw = getSharedPreferences(KeyboardPrefs.PREF_NAME, Context.MODE_PRIVATE)
+            .getString("recent_emojis", "[]") ?: "[]"
+        val list = mutableListOf<String>()
+        runCatching {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val s = arr.optString(i, "")
+                if (s.isNotEmpty()) list.add(s)
+            }
+        }
+        return if (list.isEmpty()) {
+            listOf("😀", "😂", "🤣", "❤️", "👍", "🙏", "🔥", "🥰", "😭", "🥳", "✨", "🇱🇰")
+        } else list
+    }
+
+    private fun saveRecentEmoji(emoji: String) {
+        val current = getRecentEmojis().toMutableList()
+        current.remove(emoji)
+        current.add(0, emoji)
+        val arr = JSONArray()
+        for (em in current.take(36)) arr.put(em)
+        getSharedPreferences(KeyboardPrefs.PREF_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("recent_emojis", arr.toString())
+            .apply()
+    }
+
     private fun renderEmojiPanel(
         theme: KeyboardThemeColors,
         hasBgPhoto: Boolean,
@@ -825,6 +882,7 @@ class SinhalaImeService : InputMethodService() {
         keyHeightDp: Int
     ) {
         val categories = listOf(
+            "🕒" to getRecentEmojis(),
             "😀" to listOf(
                 "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂", "🙂", "🙃", "🫠", "😉",
                 "😊", "😇", "🥰", "😍", "🤩", "😘", "😗", "☺️", "😚", "😙", "🥲", "😋",
@@ -1036,6 +1094,7 @@ class SinhalaImeService : InputMethodService() {
                             feedback(it)
                             commitBuffer(applyAutoCorrect = false)
                             currentInputConnection?.commitText(em, 1)
+                            saveRecentEmoji(em)
                         }
                     }
                     row.addView(btn)
