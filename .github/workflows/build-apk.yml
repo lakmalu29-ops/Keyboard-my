@@ -12,6 +12,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Extract uploaded zip
+        run: |
+          ZIP=$(ls -t DileeKey_Keyboard*.zip 2>/dev/null | head -n 1)
+          if [ -n "$ZIP" ]; then
+            unzip -o "$ZIP"
+            cp -r DileeKey/. .
+            rm -rf DileeKey app/src/main/res/drawable/ic_launcher_*.xml
+          fi
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
