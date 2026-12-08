@@ -4,7 +4,8 @@
   "disabled_message": "මෙම Dilee Key සංස්කරණය තාවකාලිකව අක්‍රිය කර ඇත.",
   "notice_banner": "",
   "latest_version_code": 1,
-  "update_url": "",
+    "update_url": "https://github.com/lakmalu29-ops/Keyboard-my/releases/latest/download/app-release.apk",
+
   "update_message": "අලුත් Dilee Key update එකක් ඇවිත් තියෙනවා!",
   "remote_themes": [
     {
